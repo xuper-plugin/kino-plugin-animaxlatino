@@ -354,7 +354,7 @@ var kino_plugin_default = {
   discoverable: false,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "100bfb12c1700939e1dd4e2f39143547ceaf1288c46dff786afb02702a1846491a0751c447361425ae9b788285ac7bb9c35e203936e56cc8c79d0c71bbf04303"
+    value: "6ab6eec77b68556ce352fb6f17e445dfe83f17e23f6125d3b8580895ac601bdf17354f92ba76121f78026265fc778d0a3b1a88b641fffc7f5d2525534939380a"
   }
 };
 
@@ -1324,10 +1324,6 @@ var enter = () => {
 var twin3 = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
 var T = {
   title: ["Apoya Animax Latino", "Support Animax Latino"],
-  body: [
-    "Animax Latino re\xFAne miles de animes en espa\xF1ol latino y los mantiene al d\xEDa para que siempre encuentres un cap\xEDtulo que cargue. Mantener esto al d\xEDa lleva tiempo y trabajo.",
-    "Animax Latino gathers thousands of anime in Latin Spanish and keeps them up to date so you can always find an episode that loads. Keeping it current takes time and work."
-  ],
   pitch: [
     "Apoyar es voluntario: si Animax Latino te sirve, con lo que quieras, desde 1 d\xF3lar, nos ayudas a mantenerlo vivo para ti y para todos.",
     "Support is voluntary: if Animax Latino is useful to you, any amount from 1 dollar helps keep it alive for you and everyone."
@@ -1344,7 +1340,6 @@ function paywallView(ctx) {
   const children = [
     { type: "Image", key: "pwMark", url: wordmark(), aspect: WORDMARK_ASPECT, fit: "contain", h: 64, alt: "Animax Latino", altEn: "Animax Latino" },
     { type: "Text", key: "pwTitle", style: "h2", bold: true, textAlign: "center", ...twin3(...T.title) },
-    { type: "Text", key: "pwBody", style: "p", textAlign: "center", ...twin3(...T.body) },
     { type: "Card", key: "pwSupportCard", variant: "outlined", children: [{ type: "Column", key: "pwSupportIn", padding: 16, gap: 12, crossAxisAlignment: "center", children: [
       { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", ...twin3(...T.support) },
       { type: "Text", key: "pwPitch", style: "p", textAlign: "center", ...twin3(...T.pitch) },

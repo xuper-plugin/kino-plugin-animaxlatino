@@ -13,8 +13,6 @@ export const enter = () => { try { kino.storage.set("supporter", JSON.stringify(
 const twin = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
 const T = {
   title: ["Apoya Animax Latino", "Support Animax Latino"],
-  body: ["Animax Latino reúne miles de animes en español latino y los mantiene al día para que siempre encuentres un capítulo que cargue. Mantener esto al día lleva tiempo y trabajo.",
-    "Animax Latino gathers thousands of anime in Latin Spanish and keeps them up to date so you can always find an episode that loads. Keeping it current takes time and work."],
   pitch: ["Apoyar es voluntario: si Animax Latino te sirve, con lo que quieras, desde 1 dólar, nos ayudas a mantenerlo vivo para ti y para todos.",
     "Support is voluntary: if Animax Latino is useful to you, any amount from 1 dollar helps keep it alive for you and everyone."],
   support: ["¿Quieres apoyar?", "Want to support?"],
@@ -31,7 +29,6 @@ export function paywallView(ctx) {
   const children = [
     { type: "Image", key: "pwMark", url: wordmark(), aspect: WORDMARK_ASPECT, fit: "contain", h: 64, alt: "Animax Latino", altEn: "Animax Latino" },
     { type: "Text", key: "pwTitle", style: "h2", bold: true, textAlign: "center", ...twin(...T.title) },
-    { type: "Text", key: "pwBody", style: "p", textAlign: "center", ...twin(...T.body) },
     { type: "Card", key: "pwSupportCard", variant: "outlined", children: [{ type: "Column", key: "pwSupportIn", padding: 16, gap: 12, crossAxisAlignment: "center", children: [
       { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", ...twin(...T.support) },
       { type: "Text", key: "pwPitch", style: "p", textAlign: "center", ...twin(...T.pitch) },
