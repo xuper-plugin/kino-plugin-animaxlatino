@@ -167,7 +167,7 @@
       "hintEn": "It is tried first when you play; if it does not open, the others follow."
     }
   ],
-  "discoverable": false,
+  "discoverable": true,
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
     "value": "3571c912358a3327b9dd3815e3cae76cc5ab68341a6a3896e522d4db4558688793d65e807469d16c07d8abd1e0635190affdb463d50a54d1423e17f67449f30a"
