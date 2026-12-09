@@ -9,6 +9,7 @@ import { SITE, parseAnime, parsePlayers, seriesOfEpisode } from "./site.js";
 import { navSection, isSection } from "./ui/shell.js";
 import { sectionView, menuView, settingsView } from "./ui/cine.js";
 import { isSupporter, enter, paywallView, KOFI, CAFECITO } from "./paywall.js";
+import { rankServers } from "./rank.js";
 import { t } from "./i18n.js";
 
 const ANIMAX = "https://animaxlatino.ai.studio";
@@ -133,7 +134,11 @@ export async function resolve(ref) {
   if (!/^[\w-]{1,160}$/.test(slug)) throw kino.error("not_found");
   let preferred = "";
   try { preferred = String(kino.config.get("server") || ""); } catch (_) { /* usual order */ }
-  const servers = serversOf(await pageText(SITE + "/ver/" + slug), preferred === "auto" ? "" : preferred);
+  const base = serversOf(await pageText(SITE + "/ver/" + slug), preferred === "auto" ? "" : preferred);
+  // Reordena por el puntaje del kino-resolver (si está instalado) y descarta waaw/netu/hqq; sin
+  // resolver conserva el orden propio (PREFER). Nunca falla la reproducción.
+  let servers = base;
+  try { servers = await rankServers(kino, base, (s) => s.link); } catch (_) { servers = base; }
   if (!servers.length) throw kino.error("not_found", "no servers", { userMessage: t(kino, "noServer") });
   const pool = requestPool(54);
   const deadline = Date.now() + CALL_MS;

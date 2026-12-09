@@ -159,8 +159,8 @@ __export(streamwish_exports, {
 var kino_plugin_default = {
   id: "animaxlatino",
   name: "Animax Latino",
-  version: "1.3.1",
-  apiVersion: 9,
+  version: "1.4.0",
+  apiVersion: 20,
   entry: "plugin.js",
   icon: "icon.png",
   description: "Anime en espa\xF1ol latino desde Animax Latino: series, pel\xEDculas y \xFAltimos episodios. Cat\xE1logo propio con g\xE9neros, buscador y pantalla dedicada.",
@@ -274,35 +274,9 @@ var kino_plugin_default = {
     "home",
     "browse",
     "episodes",
-    "resolve"
+    "resolve",
+    "screen"
   ],
-  enhancements: {
-    "14": {
-      capabilities: [
-        "screen"
-      ],
-      screen: {
-        label: "Animax Latino",
-        labelEn: "Animax Latino",
-        icon: "movie",
-        menuOpens: "screen",
-        opensFrom: [
-          "menu",
-          "settings"
-        ],
-        settingsButton: {
-          label: "Abrir Animax Latino",
-          labelEn: "Open Animax Latino"
-        },
-        settingsIn: "screen"
-      }
-    },
-    "19": {
-      capabilities: [
-        "screen"
-      ]
-    }
-  },
   settings: [
     {
       key: "server",
@@ -354,8 +328,39 @@ var kino_plugin_default = {
   discoverable: false,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "6ab6eec77b68556ce352fb6f17e445dfe83f17e23f6125d3b8580895ac601bdf17354f92ba76121f78026265fc778d0a3b1a88b641fffc7f5d2525534939380a"
-  }
+    value: "37544357d62fd0f08341d6181aba48a7bb036fc7fd83cfb30d393ad895fba99420c629857b1944437a06a386441d6a3e2452992d399ccc53c19ae33e8083ba0b"
+  },
+  screen: {
+    label: "Animax Latino",
+    labelEn: "Animax Latino",
+    icon: "movie",
+    menuOpens: "screen",
+    opensFrom: [
+      "menu",
+      "settings"
+    ],
+    settingsButton: {
+      label: "Abrir Animax Latino",
+      labelEn: "Open Animax Latino"
+    },
+    settingsIn: "screen"
+  },
+  section: {
+    label: "Animax",
+    labelEn: "Animax"
+  },
+  consumes: {
+    resolver: {
+      repo: "xuper-plugin/kino-plugin-kino-resolver",
+      door: "resolver",
+      calls: [
+        "rank"
+      ]
+    }
+  },
+  recommends: [
+    "xuper-plugin/kino-plugin-kino-resolver"
+  ]
 };
 
 // src/util/hosts.js
@@ -1375,6 +1380,27 @@ function paywallView(ctx) {
   };
 }
 
+// src/rank.js
+var NEVER_OFFER = /waaw|netu|hqq\./i;
+function offered(url, score) {
+  if (NEVER_OFFER.test(String(url || ""))) return false;
+  return !(typeof score === "number" && score < 0);
+}
+async function scoresFromResolver(kino2, urls) {
+  if (!Array.isArray(urls) || urls.length === 0) return null;
+  try {
+    const r = await kino2.plugins.call("resolver", "rank", { urls: urls.slice(0, 64).map(String) });
+    const s = r && Array.isArray(r.scores) ? r.scores : null;
+    return s && s.length === Math.min(urls.length, 64) ? s : null;
+  } catch (_) {
+    return null;
+  }
+}
+async function rankServers(kino2, list, urlOf, groupOf = () => 0) {
+  const scores = await scoresFromResolver(kino2, list.map(urlOf));
+  return list.map((x, i) => ({ x, i, g: groupOf(x), s: scores && i < scores.length ? scores[i] : 0 })).filter((o) => offered(urlOf(o.x), scores && o.i < scores.length ? scores[o.i] : null)).sort((a, b) => a.g - b.g || b.s - a.s || a.i - b.i).map((o) => o.x);
+}
+
 // src/i18n.js
 var T2 = {
   brWatch: ["Ver ahora", "Watch now"],
@@ -1523,7 +1549,13 @@ async function resolve(ref) {
     preferred = String(kino.config.get("server") || "");
   } catch (_) {
   }
-  const servers = serversOf(await pageText2(SITE + "/ver/" + slug), preferred === "auto" ? "" : preferred);
+  const base = serversOf(await pageText2(SITE + "/ver/" + slug), preferred === "auto" ? "" : preferred);
+  let servers = base;
+  try {
+    servers = await rankServers(kino, base, (s) => s.link);
+  } catch (_) {
+    servers = base;
+  }
   if (!servers.length) throw kino.error("not_found", "no servers", { userMessage: t(kino, "noServer") });
   const pool = requestPool(54);
   const deadline = Date.now() + CALL_MS;
