@@ -8,6 +8,7 @@ import { makeRequester, requestPool, UA } from "./util/http.js";
 import { SITE, parseAnime, parsePlayers, seriesOfEpisode } from "./site.js";
 import { navSection, isSection } from "./ui/shell.js";
 import { sectionView, menuView, settingsView } from "./ui/cine.js";
+import { isSupporter, enter, paywallView, KOFI, CAFECITO } from "./paywall.js";
 import { t } from "./i18n.js";
 
 const ANIMAX = "https://animaxlatino.ai.studio";
@@ -211,7 +212,10 @@ export async function screen(arg) {
   await null;
   const ctx = arg && typeof arg === "object" ? arg : {};
   const state = ctx.state || {};
-  if (ctx.route && ctx.route.name === "settings") return settingsView(ctx);
+  const settings = ctx.route && ctx.route.name === "settings";
+  // La bienvenida (apoyo voluntario) se muestra una vez, antes del catálogo; "Ingresar" la recuerda.
+  if (!settings && !isSupporter()) return paywallView(ctx);
+  if (settings) return settingsView(ctx);
   const section = sectionOf(state);
   if (section === "menu") return menuView(ctx);
   const data = sectionData.get(section) || null;
@@ -244,6 +248,14 @@ export async function screenEvent(ev) {
     return { state: { section: nav, pending, failed: null } };
   }
   switch (name) {
+    case "pwKofi":
+    case "pwCafecito": // apoyo voluntario: el enlace se abre por la hoja de enlaces de Kino
+      return { go: { url: { href: name === "pwKofi" ? KOFI : CAFECITO, title: "Animax Latino" } } };
+    case "pwEnter": // sin pago: la bienvenida es solo una invitación
+      if (!isSupporter()) enter();
+      return screenEvent({ ...e, name: "open" });
+    case "close_screen":
+      return { go: { close: true } };
     case "open": {
       const section = sectionOf(state);
       return { state: { section, pending: sectionData.has(section) ? [] : [section], failed: null } };

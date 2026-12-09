@@ -159,7 +159,7 @@ __export(streamwish_exports, {
 var kino_plugin_default = {
   id: "animaxlatino",
   name: "Animax Latino",
-  version: "1.2.0",
+  version: "1.2.1",
   apiVersion: 9,
   entry: "plugin.js",
   icon: "icon.png",
@@ -354,7 +354,7 @@ var kino_plugin_default = {
   discoverable: false,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "9933e5951ee368fcf2f91ca0a30d36ce8306873f6093c1bb312dd750323d3db01b9316fac8621ab2e0a17f978c01696ad15b1f7c3691c85fe5d99c7a99aee20f"
+    value: "93c7d4f45d2e55d515a329124195fde0fe710e84b2a37cc2c3f502816d370e8ac71ae4131b3fad44f53904d35f517737e10c08d8788fced075536fc1cd759e04"
   }
 };
 
@@ -1305,8 +1305,83 @@ function settingsView(ctx) {
   ] }, root: { onBack: "back" }, inset: true, leading: "back" });
 }
 
-// src/i18n.js
+// src/paywall.js
+var KOFI = "https://ko-fi.com/xuperplugins";
+var CAFECITO = "https://cafecito.app/xuperpluginx";
+var isSupporter = () => {
+  try {
+    return !!kino.storage.get("supporter");
+  } catch {
+    return false;
+  }
+};
+var enter = () => {
+  try {
+    kino.storage.set("supporter", JSON.stringify({ at: Date.now() }));
+  } catch {
+  }
+};
+var twin3 = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
 var T = {
+  title: ["Apoya Animax Latino", "Support Animax Latino"],
+  body: [
+    "Animax Latino re\xFAne miles de animes en espa\xF1ol latino y los mantiene al d\xEDa para que siempre encuentres un cap\xEDtulo que cargue. Mantener esto al d\xEDa lleva tiempo y trabajo.",
+    "Animax Latino gathers thousands of anime in Latin Spanish and keeps them up to date so you can always find an episode that loads. Keeping it current takes time and work."
+  ],
+  pitch: [
+    "Apoyar es voluntario: si Animax Latino te sirve, con lo que quieras, desde 1 d\xF3lar, nos ayudas a mantenerlo vivo para ti y para todos.",
+    "Support is voluntary: if Animax Latino is useful to you, any amount from 1 dollar helps keep it alive for you and everyone."
+  ],
+  support: ["\xBFQuieres apoyar?", "Want to support?"],
+  kofi: ["\u2615 Apoyar en Ko-fi", "\u2615 Support on Ko-fi"],
+  cafecito: ["\u2615 Apoyar en Cafecito", "\u2615 Support on Cafecito"],
+  scan: ["O escanea el c\xF3digo con tu celular:", "Or scan the code with your phone:"],
+  enter: ["Ingresar", "Enter"],
+  enterHint: ["Puedes entrar ahora, apoyes o no.", "You can come in now, whether you support or not."]
+};
+function paywallView(ctx) {
+  const tv = ctx && ctx.device === "tv";
+  const children = [
+    { type: "Image", key: "pwMark", url: wordmark(), aspect: WORDMARK_ASPECT, fit: "contain", h: 64, alt: "Animax Latino", altEn: "Animax Latino" },
+    { type: "Text", key: "pwTitle", style: "h2", bold: true, textAlign: "center", ...twin3(...T.title) },
+    { type: "Text", key: "pwBody", style: "p", textAlign: "center", ...twin3(...T.body) },
+    { type: "Card", key: "pwSupportCard", variant: "outlined", children: [{ type: "Column", key: "pwSupportIn", padding: 16, gap: 12, crossAxisAlignment: "center", children: [
+      { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", ...twin3(...T.support) },
+      { type: "Text", key: "pwPitch", style: "p", textAlign: "center", ...twin3(...T.pitch) },
+      { type: "ElevatedButton", key: "pwKofi", ...twin3(...T.kofi, "labelText"), onPressed: "pwKofi" },
+      { type: "ElevatedButton", key: "pwCafecito", ...twin3(...T.cafecito, "labelText"), onPressed: "pwCafecito" },
+      ...tv ? [
+        { type: "Text", key: "pwScan", style: "caption", color: "muted", textAlign: "center", ...twin3(...T.scan) },
+        { type: "Row", key: "pwQrs", mainAxisAlignment: "center", gap: 24, children: [
+          { type: "Column", key: "pwQrK", crossAxisAlignment: "center", gap: 4, children: [
+            { type: "QrImage", key: "pwQr", value: KOFI, size: 140 },
+            { type: "Text", key: "pwUrl", style: "caption", color: "muted", text: "Ko-fi" }
+          ] },
+          { type: "Column", key: "pwQrC", crossAxisAlignment: "center", gap: 4, children: [
+            { type: "QrImage", key: "pwQr2", value: CAFECITO, size: 140 },
+            { type: "Text", key: "pwUrl2", style: "caption", color: "muted", text: "Cafecito" }
+          ] }
+        ] }
+      ] : []
+    ] }] },
+    { type: "ElevatedButton", key: "pwEnter", ...twin3(...T.enter, "labelText"), onPressed: "pwEnter" },
+    { type: "Text", key: "pwEnterHint", style: "caption", color: "muted", textAlign: "center", ...twin3(...T.enterHint) }
+  ];
+  return {
+    type: "Scaffold",
+    appBar: {
+      type: "AppBar",
+      title: "Animax Latino",
+      mergeWithKinoBar: true,
+      dense: true,
+      leading: { type: "IconButton", icon: "close", onPressed: "close_screen", labelText: "Cerrar", labelTextEn: "Close" }
+    },
+    body: { type: "SingleChildScrollView", key: "paywall", children: [{ type: "Column", key: "pwCol", crossAxisAlignment: "center", padding: 24, gap: 16, children }] }
+  };
+}
+
+// src/i18n.js
+var T2 = {
   brWatch: ["Ver ahora", "Watch now"],
   brInfo: ["M\xE1s informaci\xF3n", "More info"],
   brRecent: ["Continuar viendo", "Continue watching"],
@@ -1326,7 +1401,7 @@ var T = {
   siteDown: ["El sitio no responde ahora. Intenta de nuevo en un rato.", "The site is not answering right now. Try again in a moment."]
 };
 function both(key, vars = {}) {
-  const pair = T[key] || [key, key];
+  const pair = T2[key] || [key, key];
   const fill = (s) => s.replace(/\{(\w+)\}/g, (_, k) => k in vars ? String(vars[k]) : "");
   return { es: fill(pair[0]), en: fill(pair[1]) };
 }
@@ -1524,7 +1599,9 @@ async function screen(arg) {
   await null;
   const ctx = arg && typeof arg === "object" ? arg : {};
   const state = ctx.state || {};
-  if (ctx.route && ctx.route.name === "settings") return settingsView(ctx);
+  const settings = ctx.route && ctx.route.name === "settings";
+  if (!settings && !isSupporter()) return paywallView(ctx);
+  if (settings) return settingsView(ctx);
   const section = sectionOf(state);
   if (section === "menu") return menuView(ctx);
   const data = sectionData.get(section) || null;
@@ -1560,6 +1637,14 @@ async function screenEvent(ev) {
     return { state: { section: nav, pending, failed: null } };
   }
   switch (name) {
+    case "pwKofi":
+    case "pwCafecito":
+      return { go: { url: { href: name === "pwKofi" ? KOFI : CAFECITO, title: "Animax Latino" } } };
+    case "pwEnter":
+      if (!isSupporter()) enter();
+      return screenEvent({ ...e, name: "open" });
+    case "close_screen":
+      return { go: { close: true } };
     case "open": {
       const section = sectionOf(state);
       return { state: { section, pending: sectionData.has(section) ? [] : [section], failed: null } };
