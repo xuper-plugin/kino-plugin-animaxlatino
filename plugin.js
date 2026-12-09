@@ -159,7 +159,7 @@ __export(streamwish_exports, {
 var kino_plugin_default = {
   id: "animaxlatino",
   name: "Animax Latino",
-  version: "1.0.0",
+  version: "1.1.0",
   apiVersion: 9,
   entry: "plugin.js",
   icon: "icon.png",
@@ -354,7 +354,7 @@ var kino_plugin_default = {
   discoverable: false,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "f80ce3b9be2e598637c79295237499abb8a0ad1cd410e0b8cbac559219b9cceedd0129b0f3f210f58c842118bf916243240ec4ff2f7cecf0d579571d54bbbc0e"
+    value: "0feb157a25365758e68e97efadd25aaeeaa500752254f3cfa5379a2d6916de1f2210102d3c9941665a8d08ec645c910910a417790efc0208cbbc28a2b1b9c205"
   }
 };
 
@@ -1043,814 +1043,266 @@ function unwrap(link) {
 }
 var seriesOfEpisode = (ref) => String(ref || "").replace(/-(?:episodio|capitulo)-\d+(?:-\d+)?$/, "");
 
-// src/std/model.js
-var MAX_SLIDES = 5;
-var MAX_RAILS = 8;
-var MAX_RAIL_ITEMS = 20;
-var MAX_SLIDE_TEXT = 160;
-var HTTPS2 = /^https:\/\//;
-function cardOf(item) {
-  const out = { id: item.id, ref: item.ref, title: item.title, kind: item.kind };
-  if (item.poster && HTTPS2.test(item.poster)) out.poster = item.poster;
-  if (item.backdrop && HTTPS2.test(item.backdrop)) out.backdrop = item.backdrop;
-  if (item.badges) out.badges = item.badges;
-  if (item.rating !== void 0) out.rating = item.rating;
-  if (item.year !== void 0) out.year = item.year;
-  if (item.ids && item.ids.tmdb) out.ids = { tmdb: item.ids.tmdb };
-  if (item.lang) out.lang = item.lang;
-  if (item.adult === true) out.adult = true;
-  return out;
-}
-var slidesOf = (rows) => pickSlides(rows, (item) => item.backdrop);
-var posterSlidesOf = (rows) => pickSlides(rows, (item) => item.poster);
-function slideText(overview, item = {}) {
-  const text = typeof overview === "string" ? overview.trim() : "";
-  if (text === "") return [item.year, item.rating ? "\u2605 " + item.rating : null].filter(Boolean).join(" \xB7 ");
-  return text.length <= MAX_SLIDE_TEXT ? text : `${text.slice(0, MAX_SLIDE_TEXT - 1).trimEnd()}\u2026`;
-}
-function pickSlides(rows, pictureOf) {
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const row of rows) {
-    for (const item of row.items || []) {
-      if (out.length >= MAX_SLIDES) return out;
-      const image = pictureOf(item);
-      if (item.adult === true || seen.has(item.id) || !image || !HTTPS2.test(image)) continue;
-      seen.add(item.id);
-      out.push({ id: item.id, ref: item.ref, kind: item.kind, title: item.title, image, text: slideText(item.overview, item) });
-    }
-  }
-  return out;
-}
-var uniform = (items) => items.every((i) => i.backdrop) ? items : items.map(({ backdrop, ...rest }) => rest);
-function railsOf(rows) {
-  return rows.filter((r) => !r.hidden && r.items && r.items.length > 0).slice(0, MAX_RAILS).map((r) => ({
-    id: r.id,
-    title: r.title,
-    ...r.titleEn ? { titleEn: r.titleEn } : {},
-    ...r.ref ? { ref: r.ref } : {},
-    items: uniform(r.items.slice(0, MAX_RAIL_ITEMS).map(cardOf))
-  }));
-}
-function tabOf(page) {
-  const rows = page && Array.isArray(page.rows) ? page.rows : [];
-  const rails = railsOf(rows);
-  if (rails.length === 0) return null;
-  return { slides: slidesOf(rows), posterSlides: posterSlidesOf(rows), rails };
-}
-function playedKey(ref) {
-  const m = /^(?:m|s|e):(\d{1,10})(?::|$)/.exec(String(ref || ""));
-  return m ? `t:${m[1]}` : String(ref || "");
-}
-function recentOf(keys, tabs) {
-  if (keys.length === 0) return [];
-  const byKey = /* @__PURE__ */ new Map();
-  for (const data of tabs) {
-    for (const rail2 of data.rails) {
-      for (const card of rail2.items) {
-        const ks = [card.ref];
-        if (card.ids && card.ids.tmdb) ks.push(`t:${card.ids.tmdb}`);
-        for (const k of ks) if (!byKey.has(k)) byKey.set(k, card);
-      }
-    }
-  }
-  const out = [];
-  const used = /* @__PURE__ */ new Set();
-  for (const key of keys) {
-    const card = byKey.get(key);
-    if (card && !used.has(card.id)) {
-      used.add(card.id);
-      out.push(card);
-    }
-  }
-  return out;
-}
-
-// src/std/strings.js
-var WORDS = {
-  watch: ["Ver", "Watch"],
-  info: ["M\xE1s informaci\xF3n", "More info"],
-  recent: ["Continuar viendo", "Continue watching"],
-  search: ["Buscar", "Search"],
-  searchHint: ["Buscar en {name}", "Search {name}"],
-  failed: ["No se pudo cargar esta secci\xF3n. Revisa tu conexi\xF3n e int\xE9ntalo de nuevo.", "This section could not be loaded. Check your connection and try again."],
-  retry: ["Reintentar", "Retry"],
-  empty: ["A\xFAn no hay nada aqu\xED.", "Nothing here yet."],
-  back: ["Atr\xE1s", "Back"],
-  close: ["Cerrar", "Close"],
-  settings: ["Ajustes", "Settings"],
-  resultsTitle: ["Resultados: {q}", "Results: {q}"],
-  resultsIn: ["En {name}", "In {name}"],
-  resultsSearching: ["Buscando en {name}\u2026", "Searching {name}\u2026"],
-  resultsFailed: ["{name} no respondi\xF3 esta vez.", "{name} did not answer this time."],
-  noResults: ["No encontramos nada con esas palabras en tus plugins.", "Nothing in your plugins matched those words."],
-  supportTv: ["Si te gusta mi trabajo, escan\xE9alo y ap\xF3yame", "If you like my work, scan it and support me"],
-  support: ["Si te gusta mi trabajo, ap\xF3yame", "If you like my work, support me"],
-  gateTitle: ["Necesitas el motor de reproducci\xF3n", "You need the playback engine"],
-  gateText: [
-    "{name} reproduce a trav\xE9s de Kino Resolver (gratis). Inst\xE1lalo una vez y sirve para este y para otros plugins de sitios.",
-    "{name} plays through Kino Resolver (free). Install it once and it works here and in other site plugins."
-  ],
-  gateInstall: ["Instalar Kino Resolver", "Install Kino Resolver"]
+// src/ui/caps.js
+var dp = (v) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 400) : 0;
 };
-var fill = (s, vars) => s.replace(/\{(\w+)\}/g, (m, k) => vars && vars[k] != null ? String(vars[k]) : m);
-function twin(key, field = "text", vars) {
-  const [es, en] = WORDS[key];
-  const pick = (i) => vars && Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, Array.isArray(v) ? v[i] : v]));
-  return { [field]: fill(es, pick(0)), [field + "En"]: fill(en, pick(1)) };
+function caps(ctx) {
+  const c = ctx && typeof ctx === "object" ? ctx : {};
+  const list = Array.isArray(c.caps) ? c.caps : [];
+  const i = c.insets && typeof c.insets === "object" ? c.insets : {};
+  return {
+    immersive: list.includes("immersive"),
+    focusDetails: list.includes("focusDetails"),
+    searchHere: list.includes("searchHere"),
+    focusLogo: list.includes("focusLogo"),
+    insets: { top: dp(i.top), bottom: dp(i.bottom), left: dp(i.left), right: dp(i.right) }
+  };
 }
-var STRING_KEYS = Object.keys(WORDS);
 
-// src/std/view.js
-var SUPPORT_URL = "https://ko-fi.com/xuperplugins";
-var RESOLVER_REPO = "xuper-plugin/kino-plugin-kino-resolver";
-var POLL_MS = 1500;
-function brand(cfg) {
+// src/ui/brand.js
+var WORDMARK = "data:image/png;base64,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";
+var WORDMARK_ASPECT = "79:16";
+var wordmark = () => WORDMARK;
+var SCRIM_DOWN = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABAAAAABACAYAAACECgX8AAAB00lEQVR4nO3cMQ7CQBAEwTPYhET8/63Ij1id5K6SiLm4Nevj+v4WAAAA8GznWuvY/QgAAABglgAAAAAAkQDw2v0IAAAAYD4AvIf/AwAAANjMAgAAAAACBAAAAAAIcAIAAAAAAQIAAAAABAgAAAAAECAAAAAAQIAAAAAAAAECAAAAAAQIAAAAABAJAPcPAAAAeDALAAAAAAgQAAAAACDACQAAAAAECAAAAAAQ4AQAAAAAAiwAAAAAIEAAAAAAgAAnAAAAABBgAQAAAAABAgAAAAAECAAAAAAQIAAAAABAgAAAAAAAAQIAAAAARALAtfsRAAAAwCwLAAAAAAgQAAAAACBAAAAAAIAA3wAAAACAAAsAAAAACBAAAAAAIMAJAAAAAARYAAAAAECABQAAAAAEWAAAAABAgAUAAAAABFgAAAAAQIAFAAAAAAQIAAAAABDgBAAAAAACLAAAAAAgQAAAAACAAAEAAAAAAgQAAAAACPARQAAAAAiwAAAAAIAAAQAAAAACBAAAAAAIEAAAAAAgQAAAAACAAAEAAAAAAgQAAAAACBAAAAAAIBIAPrsfAQAAAMyyAAAAAIAAAQAAAAACBAAAAAAIEAAAAAAgwEcAAQAAIOAPAigCJOWI5XAAAAAASUVORK5CYII=";
+var scrimDown = () => SCRIM_DOWN;
+
+// src/ui/shell.js
+var PILL_TOP = 8;
+var PILL_H = 48;
+var SEARCH_RIGHT = 56;
+var TV_RIGHT = 96;
+var SIZES = [16, 24, 32, 40, 48, 64, 80, 96, 120, 160, 200, 240, 320, 400, 480, 560, 640];
+var SPACES = [0, 4, 8, 12, 16, 24, 32, 48];
+var snap = (n) => SIZES.find((x) => x >= n) || SIZES[SIZES.length - 1];
+var sp = (n) => {
+  const v = SPACES.find((x) => x >= n);
+  return v === void 0 ? SPACES[SPACES.length - 1] : v;
+};
+var SECTIONS = [
+  { id: "inicio", label: "Inicio", labelEn: "Home" },
+  { id: "series", label: "Series", labelEn: "Series" },
+  { id: "peliculas", label: "Pel\xEDculas", labelEn: "Movies" },
+  { id: "generos", label: "G\xE9neros", labelEn: "Genres" }
+];
+var NAV_RE = /^nav\.(inicio|series|peliculas|generos|menu)$/;
+var navSection = (name) => {
+  const m = typeof name === "string" ? NAV_RE.exec(name) : null;
+  return m ? m[1] : null;
+};
+var isSection = (id) => id === "menu" || SECTIONS.some((s) => s.id === id);
+var searchGo = (c) => c.searchHere ? { go: { search: { q: "" } } } : { go: { searchScreen: true } };
+var twin = (es, en, k = "labelText") => ({ [k]: es, [k + "En"]: en });
+var mark = (h) => ({ type: "Image", key: "wordmark", url: wordmark(), aspect: WORDMARK_ASPECT, fit: "contain", h, alt: "Animax Latino", altEn: "Animax Latino" });
+var iconButton = (key, icon, es, en, onPressed) => ({ type: "IconButton", key, icon, ...twin(es, en), ...twin(es, en, "tooltip"), onPressed });
+function pill(top, left) {
   return {
     type: "Row",
-    key: "brand",
-    gap: 12,
+    key: "menuPill",
+    gap: 4,
     crossAxisAlignment: "center",
-    children: [
-      ...cfg.logo ? [{ type: "Image", key: "logo", url: cfg.logo, aspect: cfg.logoAspect || "1:1", fit: "contain", h: 32, alt: cfg.name, altEn: cfg.nameEn || cfg.name }] : [],
-      // std 1.11.1: one line, never wrapped under the bar's buttons; `nameStyle` (Kino's text styles, per size class) for a
-      // long name or a bar with more buttons.
-      { type: "Text", key: "name", style: cfg.nameStyle || "h4", maxLines: 1, text: cfg.name, textEn: cfg.nameEn || cfg.name }
-    ]
+    padding: { top: 0, bottom: 0, start: 12, end: 8 },
+    h: PILL_H,
+    radius: "full",
+    background: "surface",
+    onTap: "nav.menu",
+    ...twin("Men\xFA", "Menu", "tooltip"),
+    positioned: { top, left },
+    children: [mark(24), { type: "Icon", key: "pillChevron", name: "expand_more" }]
   };
 }
-var tabBar = (tabs, active) => ({
-  type: "TabBar",
-  key: "tabs",
-  divider: false,
-  value: active,
-  onChanged: "tab",
-  tabs: tabs.map((t2) => ({ value: t2.id, label: t2.label, labelEn: t2.labelEn || t2.label }))
-});
-var iconButton = (key, icon, word, onPressed) => ({ type: "IconButton", key, icon, ...twin(word, "labelText"), ...twin(word, "tooltip"), onPressed });
-var searchOpenOps = (tabsInBar) => [
-  { hide: "close" },
-  { hide: "brand" },
-  { hide: "searchButton" },
-  { hide: "settingsButton" },
-  ...tabsInBar ? [{ hide: "tabs" }] : [],
-  { show: "closeSearch" },
-  { show: "q" },
-  { focus: "q" }
-];
-var searchClosedOps = (tabsInBar) => [
-  { hide: "closeSearch" },
-  { hide: "q" },
-  { clear: "q" },
-  { show: "close" },
-  { show: "brand" },
-  { show: "searchButton" },
-  { show: "settingsButton" },
-  ...tabsInBar ? [{ show: "tabs" }] : []
-];
-var leaveButton = (cfg) => cfg.backArrow ? iconButton("close", "arrow_back", "back", { go: { close: true } }) : iconButton("close", "close", "close", { go: { close: true } });
-function supportNode(device) {
-  if (device === "tv") return { type: "QrImage", key: "donate", value: SUPPORT_URL, size: "large", ...twin("supportTv", "labelText") };
-  return { type: "ElevatedButton", key: "donate", icon: "heart", ...twin("support", "labelText"), onPressed: { go: { url: { href: SUPPORT_URL } } } };
+function searchHolder(top, right, SEARCH) {
+  return {
+    type: "Stack",
+    key: "searchHolder",
+    w: PILL_H,
+    h: PILL_H,
+    radius: "full",
+    background: "surface",
+    positioned: { top, right },
+    children: [iconButton("searchButton", "search", "Buscar", "Search", SEARCH)]
+  };
 }
-var bar = ({ leading, title, actions = [] }) => ({ type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading, title, actions });
-var railSkeleton = (n) => ({
-  type: "Column",
-  key: "skel" + n,
-  gap: 8,
-  children: [
-    { type: "Skeleton", shape: "line", width: 120 },
-    { type: "Row", gap: 12, sizes: ["compact"], children: [1, 2, 3].map((i) => ({ type: "Skeleton", shape: "card", key: `sk${n}c${i}`, flex: 1 })) },
-    { type: "Row", gap: 12, sizes: ["medium", "expanded"], children: [1, 2, 3, 4, 5, 6].map((i) => ({ type: "Skeleton", shape: "card", key: `sk${n}w${i}`, flex: 1 })) }
-  ]
-});
-var heroSkeleton = () => ({ type: "Skeleton", key: "heroSkeleton", shape: "block", height: { compact: 200, expanded: 320 } });
-var titleOf = (s) => ({ ref: s.ref, kind: s.kind, id: s.id, title: s.title });
-var withHeaders = (headers) => headers ? { headers } : {};
-var slideNode = (s, headers) => ({
-  type: "heroCard",
-  key: "slide-" + s.id,
-  h: { compact: 200, expanded: 240 },
-  ...s.logo ? { logo: s.logo } : {},
-  title: s.title,
-  text: s.text,
-  image: s.image,
-  ...withHeaders(headers),
-  buttons: [
-    { type: "ElevatedButton", key: "watch-" + s.id, ...twin("watch", "labelText"), icon: "play", onPressed: { go: { play: titleOf(s) } } },
-    { type: "TextButton", key: "info-" + s.id, ...twin("info", "labelText"), onPressed: { go: { title: titleOf(s) } } }
-  ]
-});
-var hero = (slides, headers) => slides.length === 1 ? slideNode(slides[0], headers) : {
-  type: "PageView",
-  key: "hero" + slides.length,
-  autoPlayMs: 6e3,
-  children: slides.map((s) => slideNode(s, headers))
-};
-var rail = (r, key, words, headers) => ({
-  type: "titleRail",
-  key,
-  ...words || { title: r.title, titleEn: r.titleEn || r.title },
-  ...r.ref ? { ref: r.ref } : {},
-  items: r.items,
-  ...withHeaders(headers)
-});
-function browseView(cfg, { tab, data, recent, pending, failed, searching = false, device = "phone", own = null, ownActions = [], ownNodes = [], ownTop = [] }) {
-  const tv = device === "tv";
-  const tabs = own ? [cfg.tabs[0]] : cfg.tabs;
-  const active = tabs.some((t2) => t2.id === tab) ? tab : tabs[0].id;
-  const withTabs = tabs.length > 1;
-  const body = [];
-  const ownBlocks = own && !Array.isArray(own) && Array.isArray(own.blocks) ? own.blocks : null;
-  if (ownBlocks) {
-  } else if (own) {
-    body.push(...own);
-  } else if (data) {
-    const h = cfg.imageHeaders;
-    if (data.slides.length > 0) body.push(hero(data.slides, h));
-    if (recent.length > 0) body.push(rail({ items: recent }, "recent", twin("recent", "title"), h));
-    for (const r of data.rails) body.push(rail(r, "rail-" + String(r.id).replace(/[^A-Za-z0-9_-]/g, "_"), null, h));
-    if (data.rails.length === 0) body.push({ type: "Text", key: "empty", ...twin("empty"), color: "muted" });
-  } else if (failed) {
-    body.push({ type: "MaterialBanner", key: "loadFailed", role: "error", ...twin("failed"), action: { ...twin("retry", "label"), onTap: "retry" } });
-  } else {
-    body.push(heroSkeleton(), railSkeleton(1), railSkeleton(2), railSkeleton(3));
+function tvNav(section, SEARCH) {
+  const item = (id, label, labelEn, onPressed) => ({ type: "TextButton", key: "nav-" + id, ...twin(label, labelEn), onPressed, ...id === section ? { selected: true } : {} });
+  const s = (id) => SECTIONS.find((x) => x.id === id);
+  const go = (id) => item(id, s(id).label, s(id).labelEn, "nav." + id);
+  return { type: "Row", key: "tvNav", gap: 8, crossAxisAlignment: "center", children: [
+    { ...mark(32), key: "tvWordmark" },
+    go("inicio"),
+    go("series"),
+    go("peliculas"),
+    go("generos"),
+    item("search", "Buscar", "Search", SEARCH),
+    item("menu", "M\xE1s", "More", "nav.menu")
+  ] };
+}
+function shell(ctx, { section = "inicio", body, root = {}, inset = true, back = [], leading } = {}) {
+  const c = caps(ctx);
+  const SEARCH = searchGo(c);
+  const tv = ctx && ctx.device === "tv";
+  const nodes = Array.isArray(body) ? body : [body];
+  const { insets } = c;
+  const top = insets.top + PILL_TOP;
+  const fill = { top: 0, left: 0, right: 0, bottom: 0 };
+  if (c.immersive || tv && !inset) {
+    const head = tv ? PILL_TOP + 56 : top + PILL_H + PILL_TOP;
+    const content = inset ? [{ type: "Column", key: "cineBody", positioned: fill, children: [
+      { type: "Spacer", key: "cineTop", h: snap(head) },
+      { type: "Column", key: "cineContent", flex: 1, padding: { start: sp(insets.left), end: sp(insets.right), bottom: sp(insets.bottom) }, children: nodes }
+    ] }] : nodes;
+    const floating = tv ? [{ ...tvNav(section, SEARCH), positioned: { top: PILL_TOP + insets.top, left: 48 + insets.left, right: TV_RIGHT + insets.right } }] : [pill(top, insets.left + 12), searchHolder(top, insets.right + SEARCH_RIGHT, SEARCH)];
+    return { type: "Scaffold", ...c.immersive ? { immersive: true } : {}, ...root, body: { type: "Stack", key: "cine", children: [...back, ...content, ...floating] } };
   }
-  const isBanner = (n) => !!n && (n.type === "heroCard" || n.key === "heroSkeleton" || n.type === "PageView" && String(n.key).startsWith("hero"));
-  const banner = body.length > 0 && isBanner(body[0]) ? body.shift() : null;
-  const tabsInBar = tv && withTabs;
-  const appBar = bar({
-    leading: leaveButton(cfg),
-    title: { type: "Row", key: "titleRow", gap: tabsInBar ? 24 : 8, crossAxisAlignment: "center", children: [
-      { ...iconButton("closeSearch", "arrow_back", "back", { ui: searchClosedOps(tabsInBar), event: "searchClosed" }), hidden: true },
-      brand(cfg),
-      ...tabsInBar ? [tabBar(tabs, active)] : [],
-      {
-        type: "TextField",
-        key: "q",
-        hidden: true,
-        flex: 1,
-        kind: "search",
-        maxLength: 200,
-        ...twin("searchHint", "hintText", { name: [cfg.name, cfg.nameEn || cfg.name] }),
-        onSubmitted: "search",
-        trailingIcon: "search",
-        ...twin("search", "trailingLabel"),
-        onTrailingTap: "search"
-      }
-    ] },
+  if (tv) {
+    return { type: "Scaffold", ...root, body: { type: "Column", key: "cine", children: [tvNav(section, SEARCH), { type: "Column", key: "cineContent", flex: 1, children: nodes }] } };
+  }
+  const appBar = {
+    type: "AppBar",
+    mergeWithKinoBar: true,
+    dense: true,
+    divider: false,
+    leading: { type: "IconButton", key: "close", icon: "arrow_back", ...twin("Atr\xE1s", "Back"), onPressed: leading || root.onBack || { go: { close: true } } },
+    title: mark(32),
     actions: [
-      // barSearch: false (std 1.7.0): the plugin draws its own search field in its page instead of the bar's icon.
-      ...cfg.barSearch ? [iconButton("searchButton", "search", "search", { ui: searchOpenOps(tabsInBar), event: "searchOpened" })] : [],
-      // std 1.9.0: the page's own bar buttons (page.actions), before the settings gear.
-      ...Array.isArray(ownActions) ? ownActions : [],
-      iconButton("settingsButton", "settings", "settings", "openSettings")
+      iconButton("menuButton", "list", "Men\xFA", "Menu", "nav.menu"),
+      iconButton("searchButton", "search", "Buscar", "Search", SEARCH),
+      iconButton("settingsButton", "settings", "Ajustes", "Settings", "openSettings")
     ]
-  });
+  };
+  return { type: "Scaffold", ...root, appBar, body: { type: "Column", key: "cine", children: nodes } };
+}
+
+// src/ui/cine.js
+var MAX_HERO = 5;
+var HERO_H = 480;
+var MAX_RAILS = 10;
+var MAX_RAIL_ITEMS = 20;
+var HTTPS2 = /^https:\/\//;
+var twin2 = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
+var slugKey = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, "_");
+var titleGo = (c) => ({ ref: c.ref, kind: c.kind, id: c.id, title: c.title });
+var KIND = { movie: ["Pel\xEDcula", "Movie"], series: ["Serie", "Series"] };
+function lineOf(c) {
+  const [kes, ken] = KIND[c.kind] || KIND.series;
+  const g = Array.isArray(c.genres) && c.genres.length ? c.genres[0] : null;
   return {
-    type: "Scaffold",
-    ...searching ? { onBack: { ui: searchClosedOps(tabsInBar), event: "searchClosed" } } : {},
-    appBar,
-    body: { type: "Column", key: "page", children: [
-      ...withTabs && !tv ? [{ type: "Column", key: "tabsRow", padding: { compact: 0, expanded: 24 }, children: [tabBar(tabs, active)] }] : [],
-      { type: "SingleChildScrollView", key: "browse-" + active, flex: 1, children: ownBlocks ? ownBlocks.filter((b) => b && Array.isArray(b.nodes) && b.nodes.length).flatMap((b, i) => b.edge ? b.nodes : [{ type: "Column", key: "block-" + i, padding: { compact: 12, expanded: 24 }, gap: 16, crossAxisAlignment: "stretch", children: b.nodes }]) : [...banner ? [banner] : [], { type: "Column", padding: { compact: 12, expanded: 24 }, gap: 16, children: [...Array.isArray(ownTop) ? ownTop : [], ...body] }] },
-      // std 1.11.0: the plugin's own nodes (extras.nodes): pop-ups declared in the tree, drawn only once opened.
-      ...Array.isArray(ownNodes) ? ownNodes : []
-    ] },
-    ...pending ? { every: { ms: POLL_MS, event: "tick" } } : {}
+    sub: [kes, c.year, g].filter(Boolean).join(" \xB7 "),
+    subEn: [ken, c.year, g].filter(Boolean).join(" \xB7 ")
   };
 }
-function resultsView(cfg, { q, order: order2, names, pending, found, device = "phone" }) {
-  const body = [];
-  let shown = 0;
-  order2.forEach((repo, i) => {
-    const name = [names[repo] || repo, names[repo] || repo];
-    if (pending.includes(repo)) {
-      body.push({ type: "Column", key: "wait-" + i, gap: 8, children: [{ type: "Text", key: "waitText-" + i, color: "muted", ...twin("resultsSearching", "text", { name }) }, railSkeleton(i)] });
-      return;
-    }
-    const r = found.get(repo);
-    if (!r || !r.ok) {
-      body.push({ type: "Text", key: "failed-" + i, color: "muted", ...twin("resultsFailed", "text", { name }) });
-      return;
-    }
-    if (!r.items.length) return;
-    shown++;
-    body.push(rail({ items: r.items }, "found-" + i, twin("resultsIn", "title", { name }), cfg.imageHeaders));
-  });
-  if (!pending.length && shown === 0 && order2.some((r) => {
-    const x = found.get(r);
-    return x && x.ok;
-  })) body.unshift({ type: "Text", key: "noResults", ...twin("noResults") });
-  return {
-    type: "Scaffold",
-    appBar: bar({ leading: iconButton("back", "arrow_back", "back", "back"), title: { type: "Text", key: "resultsTitle", style: "h4", ...twin("resultsTitle", "text", { q }) } }),
-    body: { type: "SingleChildScrollView", key: "results-page", children: [{ type: "Column", padding: { compact: 12, expanded: 24 }, gap: 16, children: body }] },
-    ...pending.length ? { every: { ms: 1500, event: "tick" } } : {}
-  };
+function heroSlides(rows) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  rows.forEach((row) => row.items.forEach((c) => {
+    if (out.length >= MAX_HERO || seen.has(c.id)) return;
+    const image = c.backdrop && HTTPS2.test(c.backdrop) ? c.backdrop : c.poster && HTTPS2.test(c.poster) ? c.poster : null;
+    if (!image) return;
+    seen.add(c.id);
+    const l = lineOf(c);
+    out.push({
+      id: c.id,
+      ref: c.ref,
+      kind: c.kind,
+      title: c.title,
+      backdrop: image,
+      overview: c.overview,
+      ...l,
+      tag: out.length === 0 ? "DESTACADO" : "POPULAR",
+      tagEn: out.length === 0 ? "FEATURED" : "POPULAR"
+    });
+  }));
+  return out;
 }
-function settingsView(cfg, device = "phone") {
-  return {
-    type: "Scaffold",
-    appBar: bar({ leading: iconButton("back", "arrow_back", "back", "back"), title: brand(cfg) }),
-    body: { type: "SingleChildScrollView", key: "settings-page", children: [{ type: "Column", padding: { compact: 12, expanded: 24 }, gap: 16, children: [
-      ...cfg.hasSettings ? [{ type: "settings", key: "form" }, { type: "Divider", key: "supportDivider" }] : [],
-      supportNode(device)
-    ] }] }
-  };
-}
-function gateView(cfg, device = "phone") {
-  const name = [cfg.name, cfg.nameEn || cfg.name];
-  return {
-    type: "Scaffold",
-    appBar: bar({ leading: leaveButton(cfg), title: brand(cfg) }),
-    body: { type: "Column", key: "gate", mainAxisAlignment: "center", crossAxisAlignment: "center", padding: 24, gap: 16, children: [
-      { type: "Text", key: "gateTitle", style: "h3", ...twin("gateTitle") },
-      { type: "Text", key: "gateText", style: "p", ...twin("gateText", "text", { name }) },
-      { type: "ElevatedButton", key: "installResolver", ...twin("gateInstall", "labelText"), onPressed: { go: { installPlugin: { repo: RESOLVER_REPO } } } },
-      supportNode(device)
+var FILL = { top: 0, left: 0, right: 0, bottom: 0 };
+function slide(s, c) {
+  const pad = (side) => 20 + c.insets[side];
+  const text = typeof s.overview === "string" && s.overview.trim() ? s.overview.trim().slice(0, 160) : "";
+  return { type: "Stack", key: "slide-" + s.id, h: HERO_H, onTap: { go: { title: titleGo(s) } }, children: [
+    { type: "Image", key: "slideImage-" + s.id, url: s.backdrop, fit: "cover", h: HERO_H, alt: s.title, altEn: s.title, positioned: FILL },
+    { type: "Image", key: "scrim-" + s.id, url: scrimDown(), fit: "cover", h: 240, alt: "", altEn: "", positioned: { left: 0, right: 0, bottom: 0, height: 240 } },
+    { type: "Column", key: "slideText-" + s.id, gap: 12, positioned: { left: pad("left"), right: pad("right"), bottom: 16 }, children: [
+      { type: "Row", key: "slideTagBox-" + s.id, alignSelf: "start", padding: { x: 8, y: 4 }, radius: "small", background: "primary", children: [
+        { type: "Text", key: "slideTag-" + s.id, style: "label", bold: true, ...twin2(s.tag, s.tagEn) }
+      ] },
+      { type: "Text", key: "slideTitle-" + s.id, style: "h1", bold: true, maxLines: 2, text: s.title, textEn: s.title },
+      { type: "Text", key: "slideSub-" + s.id, style: "caption", color: "muted", maxLines: 1, text: s.sub, textEn: s.subEn },
+      ...text ? [{ type: "Text", key: "slideOv-" + s.id, style: "caption", color: "muted", maxLines: 2, text, textEn: text }] : [],
+      { type: "Row", key: "slideButtons-" + s.id, gap: 8, crossAxisAlignment: "center", children: [
+        { type: "ElevatedButton", key: "watch-" + s.id, flex: 1, icon: "play", ...twin2("Ver ahora", "Watch now", "labelText"), onPressed: { go: { play: titleGo(s) } } },
+        { type: "TextButton", key: "info-" + s.id, ...twin2("M\xE1s info", "More info", "labelText"), onPressed: { go: { title: titleGo(s) } } }
+      ] }
     ] }
-  };
+  ] };
 }
-
-// src/std/metaCache.js
-var KEY = "meta3";
-var MAX = 160;
-var CONCURRENCY = 3;
-var OVERVIEW_MAX = 160;
-var HTTPS3 = /^https:\/\//;
-function makeMetaCache({ kino: kino2, titleOf: titleOf2 = (c) => c.title, typeOf = (c) => c.kind === "series" ? "series" : "movie", tmdbPictures = false, clock = { now: () => Date.now() } }) {
-  const usable = () => {
-    try {
-      return typeof kino2.meta === "function" && kino2.meta.byTitle === true;
-    } catch (_) {
-      return false;
-    }
-  };
-  let book = null;
-  function read() {
-    if (book) return book;
-    try {
-      const o = JSON.parse(kino2.storage.get(KEY) || "null");
-      book = o && typeof o === "object" && !Array.isArray(o) ? o : {};
-    } catch (_) {
-      book = {};
-    }
-    return book;
-  }
-  function write() {
-    try {
-      const ids = Object.keys(book);
-      if (ids.length > MAX) for (const id of ids.slice(0, ids.length - MAX)) delete book[id];
-      kino2.storage.set(KEY, JSON.stringify(book));
-    } catch (_) {
-    }
-  }
-  function known(id) {
-    const e = read()[id];
-    if (!e) return {};
-    return {
-      ...e.t > 0 ? { tmdb: e.t } : {},
-      ...e.l && HTTPS3.test(e.l) ? { logo: e.l } : {},
-      ...e.p && HTTPS3.test(e.p) ? { poster: e.p } : {},
-      ...e.b && HTTPS3.test(e.b) ? { backdrop: e.b } : {},
-      ...typeof e.o === "string" && e.o ? { overview: e.o } : {}
-    };
-  }
-  const asked = (id) => Object.hasOwn(read(), id);
-  function dress(cards) {
-    return cards.map((c) => {
-      const k = known(c.id);
-      const poster = tmdbPictures && k.poster ? k.poster : null;
-      if (!k.tmdb && !poster) return c;
-      return { ...c, ...k.tmdb && !(c.ids && c.ids.tmdb) ? { ids: { ...c.ids || {}, tmdb: k.tmdb } } : {}, ...poster ? { poster } : {} };
-    });
-  }
-  async function fill2(cards, budgetMs) {
-    if (!usable()) return 0;
-    const b = read();
-    const end = clock.now() + budgetMs;
-    let count = 0;
-    let stop = false;
-    const seen = /* @__PURE__ */ new Set();
-    const todo = cards.filter((c) => {
-      if (!c || typeof c.id !== "string" || seen.has(c.id) || Object.hasOwn(b, c.id) || c.ids && c.ids.tmdb && c.noLogo) return false;
-      seen.add(c.id);
-      return true;
-    });
-    let next = 0;
-    const str = (v, max) => typeof v === "string" ? v.slice(0, max) : "";
-    const worker = async () => {
-      while (!stop && next < todo.length && clock.now() < end) {
-        const c = todo[next++];
-        const year = c.year !== void 0 ? { year: c.year } : {};
-        try {
-          const a = await kino2.meta({ type: typeOf(c), title: titleOf2(c), ...year });
-          b[c.id] = {
-            t: a && a.ids && Number.isInteger(a.ids.tmdb) ? a.ids.tmdb : 0,
-            l: str(a && a.logo, 2048),
-            p: str(a && a.poster, 2048),
-            b: str(a && a.backdrop, 2048),
-            o: str(a && a.overview, OVERVIEW_MAX)
-          };
-          count++;
-        } catch (e) {
-          if (e && e.code === "rate_limited") stop = true;
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-    if (count > 0) write();
-    return count;
-  }
-  return { known, asked, dress, fill: fill2, usable, tmdbPictures };
+function heroView(ctx, slides) {
+  const c = caps(ctx);
+  const nodes = slides.map((s) => slide(s, c));
+  return nodes.length === 1 ? nodes[0] : { type: "PageView", key: "hero" + nodes.length, autoPlayMs: 6e3, h: HERO_H, children: nodes };
 }
-
-// src/std/index.js
-var TAB_KEY = "browseTab";
-var SNAP_PREFIX = "browse1:";
-var SNAP_TTL_MS = 7 * 24 * 3600 * 1e3;
-var SNAP_MAX = 20 * 1024;
-var SNAPS_TOTAL = 96 * 1024;
-var RECENT_KEY = "recent1";
-var RECENT_MAX = 12;
-var Q_MAX = 200;
-var META_TICK_MS = 3e3;
-var META_TICK_CARDS = 24;
-var INFLIGHT_KEY = "std:inflight";
-var INFLIGHT_STALE_MS = 18e3;
-var MAX_META_TICKS = 10;
-var DEFAULT_TABS = [{ id: "inicio", label: "Inicio", labelEn: "Home" }];
-var SNAPSHOT_VERSION = 1;
-var SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1e3;
-var SNAPSHOT_TIMEOUT_MS = 8e3;
-var snapshotUrl = (repo, tab) => "https://raw.githubusercontent.com/" + repo + "/main/home/" + encodeURIComponent(tab) + ".json";
-function snapshotRows(text, tab, now = Date.now()) {
-  let o;
-  try {
-    o = JSON.parse(String(text));
-  } catch (_) {
-    return null;
-  }
-  if (!o || o.v !== SNAPSHOT_VERSION || o.tab !== tab || !Array.isArray(o.rows) || o.rows.length === 0) return null;
-  const at = Number(o.at);
-  if (!Number.isFinite(at) || now - at > SNAPSHOT_MAX_AGE_MS || at - now > 60 * 60 * 1e3) return null;
-  return o.rows;
+var heroSkeleton = () => ({ type: "Skeleton", key: "heroSkeleton", shape: "block", height: HERO_H });
+function railNode(row) {
+  const items = row.items.slice(0, MAX_RAIL_ITEMS);
+  const all = items.every((i) => i.backdrop);
+  const shaped = items.map((i) => all || !i.backdrop ? i : (({ backdrop, ...rest }) => rest)(i));
+  return { type: "titleRail", key: "rail-" + slugKey(row.id), title: row.title, titleEn: row.titleEn || row.title, ...row.ref ? { ref: row.ref } : {}, items: shaped };
 }
-var lastSource = null;
-function makeStandardScreen({ kino: kino2, name, nameEn, nameStyle = null, logo = null, logoAspect = "1:1", needsResolver, hasSettings, tabs, loadTab: loadTab2, homeKey = null, titleOf: titleOf2, typeOf, tmdbPictures = false, imageHeaders = null, searchHere = null, page = null, extras = null, barSearch = true, backArrow = true, snapshot = null }) {
-  const cfg = { name, nameEn, nameStyle, logo, logoAspect, imageHeaders, hasSettings: !!hasSettings, barSearch: barSearch !== false, backArrow: backArrow !== false, tabs: Array.isArray(tabs) && tabs.length > 0 ? tabs : DEFAULT_TABS };
-  const TAB_IDS = cfg.tabs.map((t2) => t2.id);
-  lastSource = { tabs: cfg.tabs, loadTab: loadTab2, titleOf: titleOf2, typeOf };
-  async function fromSnapshot(tab) {
-    if (typeof snapshot !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(snapshot)) return null;
-    try {
-      const r = await kino2.fetch(snapshotUrl(snapshot, tab), { timeoutMs: SNAPSHOT_TIMEOUT_MS });
-      if (!r || !r.ok) return null;
-      const rows = snapshotRows(await r.text(), tab);
-      return rows ? { rows } : null;
-    } catch (_) {
-      return null;
-    }
-  }
-  const meta = makeMetaCache({ kino: kino2, titleOf: titleOf2, typeOf, tmdbPictures });
-  function slidesFromMeta(rails) {
-    const out = [];
-    for (const r of rails) {
-      for (const c of r.items) {
-        if (out.length >= MAX_SLIDES) return out;
-        const k = meta.known(c.id);
-        if (!k.backdrop || c.adult === true || out.some((x) => x.id === c.id)) continue;
-        out.push({ id: c.id, ref: c.ref, kind: c.kind, title: c.title, image: k.backdrop, text: slideText(k.overview, c), ...k.logo ? { logo: k.logo } : {} });
-      }
-    }
-    return out;
-  }
-  const enrich = (data) => {
-    if (!data) return data;
-    const own = data.slides.map((s) => {
-      const k = meta.known(s.id);
-      const image = tmdbPictures && k.backdrop ? k.backdrop : null;
-      return k.logo || image ? { ...s, ...k.logo ? { logo: k.logo } : {}, ...image ? { image } : {} } : s;
-    });
-    const learned = own.length > 0 ? [] : slidesFromMeta(data.rails);
-    return {
-      // The site's own backdrops, else TMDB's, else the posters: every plugin has a hero.
-      slides: own.length > 0 ? own : learned.length > 0 ? learned : data.posterSlides || [],
-      rails: data.rails.map((r) => ({ ...r, items: meta.dress(r.items) }))
-    };
+var railSkeleton = (n) => ({ type: "Column", key: "skel" + n, gap: 8, children: [
+  { type: "Skeleton", key: `skelT${n}`, shape: "line", width: 120 },
+  { type: "Row", key: `skelR${n}`, gap: 12, children: [1, 2, 3].map((i) => ({ type: "Skeleton", key: `sk${n}c${i}`, shape: "card", flex: 1 })) }
+] });
+function sectionView(ctx, data, { section = "inicio", root = {}, failed = false } = {}) {
+  const c = caps(ctx);
+  const side = { top: 0, bottom: 0, start: sp(16 + c.insets.left), end: sp(16 + c.insets.right) };
+  const rows = data && Array.isArray(data.rows) ? data.rows.filter((r) => r.items && r.items.length) : [];
+  const slides = rows.length ? heroSlides(rows) : [];
+  const head = slides.length ? heroView(ctx, slides) : data || failed ? { type: "Spacer", key: "heroGap", h: snap(c.insets.top + 56) } : heroSkeleton();
+  const body = [];
+  if (rows.length) body.push(...rows.slice(0, MAX_RAILS).map(railNode));
+  else if (failed) body.push({ type: "MaterialBanner", key: "loadFailed", role: "error", ...twin2("No pudimos cargar el cat\xE1logo.", "We could not load the catalog."), action: { labelText: "Reintentar", labelTextEn: "Retry", onTap: "retry" } });
+  else body.push(railSkeleton(1), railSkeleton(2));
+  const scroll = {
+    type: "SingleChildScrollView",
+    key: "cine-scroll-" + section,
+    ...c.immersive || ctx && ctx.device === "tv" ? { positioned: { top: 0, left: 0, right: 0, bottom: 0 } } : { flex: 1 },
+    children: [
+      head,
+      { type: "Column", key: "cineRows", gap: 24, padding: side, crossAxisAlignment: "stretch", children: body },
+      { type: "Spacer", key: "cineEnd", h: snap(c.insets.bottom + 16) }
+    ]
   };
-  const metaTicks = /* @__PURE__ */ new Map();
-  const found = /* @__PURE__ */ new Map();
-  const SOURCES_PER_TICK = 3;
-  const asFound = (a, index) => ({
-    ok: !!(a && a.ok),
-    items: a && a.ok && Array.isArray(a.items) ? a.items.filter((x) => x && x.id && x.ref && x.title).slice(0, 40).map((x) => ({ ...x, id: ("p" + index + "~" + x.id).slice(0, 128), origin: a.repo })) : []
+  return shell(ctx, { section, body: scroll, root, inset: false });
+}
+var SUPPORT_URL = "https://ko-fi.com/xuperplugins";
+function menuView(ctx) {
+  const row = (s) => ({ type: "ListTile", key: "menu-" + s.id, ...twin2(s.label, s.labelEn, "title"), leadingIcon: iconOf(s.id), onTap: "nav." + s.id });
+  const body = [
+    { type: "Text", key: "menuHead", style: "h4", bold: true, ...twin2("Explorar", "Explore") },
+    ...SECTIONS.map(row),
+    { type: "Divider", key: "menuDiv" },
+    { type: "ListTile", key: "menu-settings", ...twin2("Ajustes", "Settings", "title"), leadingIcon: "settings", onTap: "openSettings" },
+    supportNode(ctx && ctx.device === "tv" ? "tv" : "phone")
+  ];
+  return shell(ctx, {
+    section: "menu",
+    body: { type: "Column", key: "menuCol", padding: { x: 16, top: 8 }, gap: 8, children: body },
+    root: { onBack: "nav.inicio" },
+    inset: true,
+    leading: "nav.inicio"
   });
-  const memo = /* @__PURE__ */ new Map();
-  const log = (...a) => {
-    try {
-      kino2.log("[std]", ...a);
-    } catch (_) {
-    }
-  };
-  const get = (k) => {
-    try {
-      return kino2.storage.get(k);
-    } catch (_) {
-      return null;
-    }
-  };
-  const set = (k, v, opts) => {
-    try {
-      kino2.storage.set(k, v, opts);
-    } catch (_) {
-    }
-  };
-  function readSnap(tab) {
-    try {
-      const o = JSON.parse(get(SNAP_PREFIX + tab) || "null");
-      return o && Date.now() - o.at < SNAP_TTL_MS && o.data && Array.isArray(o.data.rails) ? o.data : null;
-    } catch (_) {
-      return null;
-    }
-  }
-  const snapMax = Math.min(SNAP_MAX, Math.floor(SNAPS_TOTAL / TAB_IDS.length));
-  function writeSnap(tab, data) {
-    for (let per = 10; per >= 3; per -= 2) {
-      const slim = { slides: data.slides, posterSlides: data.posterSlides || [], rails: data.rails.map((r) => ({ ...r, items: r.items.slice(0, per) })) };
-      const text = JSON.stringify({ at: Date.now(), data: slim });
-      if (text.length <= snapMax) {
-        set(SNAP_PREFIX + tab, text, { ttlMs: SNAP_TTL_MS });
-        return;
-      }
-    }
-  }
-  function homeSeed(tab) {
-    if (!homeKey || tab !== TAB_IDS[0]) return null;
-    try {
-      const o = JSON.parse(get(homeKey) || "null");
-      return o && Array.isArray(o.rows) && o.rows.length ? tabOf({ rows: o.rows }) : null;
-    } catch (_) {
-      return null;
-    }
-  }
-  const stored = () => {
-    const t2 = get(TAB_KEY);
-    return TAB_IDS.includes(t2) ? t2 : null;
-  };
-  function dataOf(tab) {
-    if (memo.has(tab)) return memo.get(tab).data;
-    const snap = readSnap(tab) || homeSeed(tab);
-    if (snap) {
-      memo.set(tab, { data: snap, whole: false });
-      return snap;
-    }
-    return null;
-  }
-  const readKeys = () => {
-    try {
-      const a = JSON.parse(get(RECENT_KEY) || "[]");
-      return Array.isArray(a) ? a.filter((k) => typeof k === "string") : [];
-    } catch (_) {
-      return [];
-    }
-  };
-  function notePlayed(ref) {
-    try {
-      const key = playedKey(ref);
-      if (key === "" || key.startsWith("x|")) return;
-      const keys = readKeys();
-      if (keys[0] === key) return;
-      set(RECENT_KEY, JSON.stringify([key, ...keys.filter((k) => k !== key)].slice(0, RECENT_MAX)));
-    } catch (_) {
-    }
-  }
-  const tabFromArgs = (route) => {
-    const a = route && route.args && typeof route.args === "object" ? route.args : {};
-    return TAB_IDS.includes(a.tab) ? a.tab : null;
-  };
-  function needed(tab) {
-    return memo.get(tab) && memo.get(tab).whole ? [] : [tab];
-  }
-  function screen2(ctx) {
-    const c = ctx || {};
-    const device = c.device || "phone";
-    if (needsResolver && !(c.installed && c.installed[RESOLVER_REPO])) return gateView(cfg, device);
-    if (c.route && c.route.name === "settings") return settingsView(cfg, device);
-    if (searchHere && c.route && c.route.name === "results") {
-      const st0 = c.state && typeof c.state === "object" ? c.state : {};
-      return resultsView(cfg, {
-        q: String(st0.rq || ""),
-        order: Array.isArray(st0.rorder) ? st0.rorder : [],
-        names: st0.rnames || {},
-        pending: Array.isArray(st0.rpending) ? st0.rpending : [],
-        found,
-        device
-      });
-    }
-    const st = c.state && typeof c.state === "object" ? c.state : {};
-    const tab = TAB_IDS.includes(st.tab) ? st.tab : tabFromArgs(c.route) ?? stored() ?? TAB_IDS[0];
-    const data = enrich(dataOf(tab));
-    const loaded = TAB_IDS.map((t2) => memo.get(t2)).filter(Boolean).map((m) => m.data);
-    const pending = Array.isArray(st.pending) && st.pending.length > 0;
-    const searching = st.searching === true;
-    if (page) {
-      const tree = browseView(cfg, {
-        tab: TAB_IDS[0],
-        data: null,
-        recent: [],
-        pending: false,
-        failed: false,
-        searching,
-        device,
-        own: page.view({ ...c, state: st }) || [],
-        ownActions: page.actions ? page.actions({ ...c, state: st }) || [] : []
-      });
-      const every = page.every ? page.every({ ...c, state: st }) : null;
-      return every ? { ...tree, every } : tree;
-    }
-    const x = { ...c, state: st };
-    return browseView(cfg, {
-      tab,
-      data,
-      recent: meta.dress(recentOf(readKeys(), loaded)),
-      pending,
-      failed: !!(st.failed && st.failed[tab]),
-      searching,
-      device,
-      ownActions: extras && extras.actions ? extras.actions(x) || [] : [],
-      ownNodes: extras && extras.nodes ? extras.nodes(x) || [] : [],
-      ownTop: extras && extras.top ? extras.top(x) || [] : []
-    });
-  }
-  function cutShort() {
-    try {
-      const o = JSON.parse(get(INFLIGHT_KEY) || "null");
-      if (!o || typeof o.tab !== "string") return null;
-      if (Date.now() - Number(o.at) < INFLIGHT_STALE_MS) return null;
-      kino2.storage.remove(INFLIGHT_KEY);
-      return o.tab;
-    } catch (_) {
-      return null;
-    }
-  }
-  async function load(tab) {
-    set(INFLIGHT_KEY, JSON.stringify({ tab, at: Date.now() }));
-    let page2;
-    try {
-      page2 = await fromSnapshot(tab) || await loadTab2(tab);
-    } finally {
-      try {
-        kino2.storage.remove(INFLIGHT_KEY);
-      } catch (_) {
-      }
-    }
-    const data = tabOf(page2);
-    if (data) {
-      memo.set(tab, { data, whole: true });
-      writeSnap(tab, data);
-    }
-    return data !== null;
-  }
-  const events = {
-    async open(ev) {
-      if (page) {
-        let patch = {};
-        try {
-          patch = (page.open ? await page.open(ev) : {}) || {};
-        } catch (e) {
-          log("page open", e && e.code || "error");
-        }
-        return { state: { ...patch, tab: TAB_IDS[0], pending: [], failed: null } };
-      }
-      return events.openTabs(ev);
-    },
-    openTabs({ route, state, device }) {
-      const tab = tabFromArgs(route) ?? (TAB_IDS.includes(state.tab) ? state.tab : stored() ?? TAB_IDS[0]);
-      for (const t2 of TAB_IDS) dataOf(t2);
-      return { state: { tab, pending: needed(tab), failed: null } };
-    },
-    tab({ value, arg, state }) {
-      const tab = TAB_IDS.includes(value) ? value : TAB_IDS.includes(arg) ? arg : null;
-      if (!tab) return null;
-      set(TAB_KEY, tab);
-      dataOf(tab);
-      const failed = { ...state.failed || {} };
-      delete failed[tab];
-      const pending = [tab, ...Array.isArray(state.pending) ? state.pending.filter((t2) => t2 !== tab) : []];
-      return { state: { tab, pending: memo.get(tab) && memo.get(tab).whole ? pending.slice(1) : pending, failed } };
-    },
-    retry({ state }) {
-      const tab = TAB_IDS.includes(state.tab) ? state.tab : TAB_IDS[0];
-      const queued = Array.isArray(state.pending) ? state.pending.filter((t2) => t2 !== tab) : [];
-      return { state: { failed: null, pending: [tab, ...queued] } };
-    },
-    async tick({ state, route }) {
-      if (searchHere && route && route.name === "results") {
-        const rp = Array.isArray(state.rpending) ? state.rpending : [];
-        if (rp.length === 0) return null;
-        const batch = rp.slice(0, SOURCES_PER_TICK);
-        const order2 = Array.isArray(state.rorder) ? state.rorder : [];
-        let answers = [];
-        try {
-          answers = await searchHere.searchIn(String(state.rq || ""), batch);
-        } catch (e) {
-          log("results", (e && e.code || "error") + " " + String(e && e.message || "").slice(0, 200));
-        }
-        for (const repo of batch) {
-          const a = (Array.isArray(answers) ? answers : []).find((x) => x && x.repo === repo);
-          found.set(repo, asFound(a, order2.indexOf(repo)));
-        }
-        return { state: { rpending: rp.slice(SOURCES_PER_TICK) } };
-      }
-      const pending = Array.isArray(state.pending) ? state.pending : [];
-      if (pending.length === 0) return null;
-      const [next, ...rest] = pending;
-      const failed = { ...state.failed || {} };
-      if (next.startsWith("meta:")) {
-        const tab = next.slice(5);
-        const m = memo.get(tab);
-        if (!m) return { state: { pending: rest } };
-        const ask = (x) => ({ id: x.id, title: x.title, kind: x.kind, ...x.year !== void 0 ? { year: x.year } : {} });
-        const noOwnSlides = m.data.slides.length === 0;
-        const cards = [...m.data.slides.map(ask), ...m.data.rails.flatMap((r) => r.items.slice(0, noOwnSlides ? MAX_SLIDES * 3 : 6).map(ask))].filter((c) => !meta.asked(c.id)).slice(0, META_TICK_CARDS);
-        const count = await meta.fill(cards, META_TICK_MS);
-        const ticks = (metaTicks.get(tab) || 0) + 1;
-        metaTicks.set(tab, ticks);
-        const again = noOwnSlides && count > 0 && ticks < MAX_META_TICKS && slidesFromMeta(m.data.rails).length < MAX_SLIDES && cards.some((c) => !meta.asked(c.id));
-        return { state: { pending: again ? [next, ...rest] : rest } };
-      }
-      if (cutShort() === next) {
-        log("tab", next, "cut short by Kino last time");
-        failed[next] = true;
-        return { state: { pending: rest, failed } };
-      }
-      try {
-        const ok = await load(next);
-        if (!ok) failed[next] = true;
-        else delete failed[next];
-        if (ok && meta.usable()) rest.unshift("meta:" + next);
-      } catch (e) {
-        log("tab", e && e.code || "error");
-        failed[next] = true;
-      }
-      return { state: { pending: rest, failed } };
-    },
-    // The words go to Kino's own search, with this plugin as the source; the bar is put back as it was, locally.
-    // The search button's own event (after its local ops): while searching, the tree declares onBack, so Back closes the box.
-    searchOpened() {
-      return { state: { searching: true } };
-    },
-    // The box was closed (its arrow, or Back through onBack, already ran the local ops): the flag and the ops go, so the next
-    // tree declares no onBack and draws the bar's defaults.
-    searchClosed() {
-      return { state: { searching: false, ui: null } };
-    },
-    async search({ value, state, device }) {
-      const typed = value && typeof value === "object" ? value.q : value;
-      const raw = typed != null && String(typed).trim() !== "" ? typed : state.inputs && state.inputs.q;
-      const q = String(raw == null ? "" : raw).trim().slice(0, Q_MAX);
-      if (!q) return null;
-      const closed = searchClosedOps(device === "tv" && TAB_IDS.length > 1);
-      if (searchHere) {
-        let sources = [];
-        try {
-          sources = await searchHere.sources() || [];
-        } catch (e) {
-          log("sources", e && e.code || "error");
-        }
-        const order2 = sources.map((x) => x.repo).filter((r) => typeof r === "string");
-        found.clear();
-        return { route: { push: "results" }, ui: closed, state: {
-          searching: false,
-          ui: null,
-          rq: q,
-          rorder: order2,
-          rnames: Object.fromEntries(sources.map((x) => [x.repo, String(x.name || x.repo)])),
-          rpending: order2
-        } };
-      }
-      return { go: { search: { q } }, ui: closed, state: { searching: false, ui: null } };
-    },
-    openSettings() {
-      return { route: { push: "settings" }, state: { fromBrowse: true } };
-    },
-    back({ state, route }) {
-      if (route && route.name === "settings" && !state.fromBrowse) return { close: true };
-      return { route: { pop: true }, state: { fromBrowse: false } };
-    }
-  };
-  async function screenEvent2(ev) {
-    const e = ev || {};
-    const name2 = e.name != null ? e.name : e.event;
-    const ownEvents = page && page.events ? page.events : extras && extras.events ? extras.events : null;
-    const own = ownEvents && typeof name2 === "string" && Object.hasOwn(ownEvents, name2) && !Object.hasOwn(events, name2) ? ownEvents[name2] : null;
-    if (own) return await own({ ...e, state: e.state || {} }) ?? null;
-    const handler = typeof name2 === "string" && name2 !== "openTabs" && Object.hasOwn(events, name2) ? events[name2] : null;
-    return handler ? await handler({ ...e, state: e.state || {} }) ?? null : null;
-  }
-  return { screen: screen2, screenEvent: screenEvent2, notePlayed };
+}
+var iconOf = (id) => ({ inicio: "home", series: "live_tv", peliculas: "movie", generos: "category" })[id] || "chevron_right";
+function supportNode(device) {
+  if (device === "tv") return { type: "QrImage", key: "donate", value: SUPPORT_URL, size: "large", labelText: "Ap\xF3yanos", labelTextEn: "Support us" };
+  return { type: "ElevatedButton", key: "donate", icon: "heart", labelText: "Ap\xF3yanos", labelTextEn: "Support us", onPressed: { go: { url: { href: SUPPORT_URL } } } };
+}
+function settingsView(ctx) {
+  return shell(ctx, { section: "inicio", body: { type: "Column", key: "settingsCol", padding: { x: 16, top: 8 }, gap: 16, children: [
+    { type: "settings", key: "form" },
+    { type: "Divider", key: "setDiv" },
+    supportNode(ctx && ctx.device === "tv" ? "tv" : "phone")
+  ] }, root: { onBack: "back" }, inset: true, leading: "back" });
 }
 
 // src/i18n.js
@@ -1875,8 +1327,8 @@ var T = {
 };
 function both(key, vars = {}) {
   const pair = T[key] || [key, key];
-  const fill2 = (s) => s.replace(/\{(\w+)\}/g, (_, k) => k in vars ? String(vars[k]) : "");
-  return { es: fill2(pair[0]), en: fill2(pair[1]) };
+  const fill = (s) => s.replace(/\{(\w+)\}/g, (_, k) => k in vars ? String(vars[k]) : "");
+  return { es: fill(pair[0]), en: fill(pair[1]) };
 }
 function t(kino2, key, vars) {
   const w = both(key, vars);
@@ -1885,7 +1337,6 @@ function t(kino2, key, vars) {
 
 // src/plugin.js
 var ANIMAX = "https://animaxlatino.ai.studio";
-var BRAND = "Animax Latino";
 var MAX_COPIES = 8;
 var TRY_AT_ONCE = 3;
 var CALL_MS = 16e3;
@@ -2030,41 +1481,112 @@ async function resolve(ref) {
   }).slice(0, MAX_COPIES - 1);
   const out = { ...opened[at], label: labelOf(first), alternatives };
   try {
-    browseScreen().notePlayed(seriesOfEpisode(slug));
+    notePlayed(seriesOfEpisode(slug));
   } catch (_) {
   }
   return out;
 }
+var SLIDE_DETAILS = 5;
 async function loadTab(tabId) {
   const tab = TABS.find((x) => x.id === tabId);
   if (!tab) return { rows: [] };
   const rows = (await Promise.all(tab.rows.map(rowOf))).filter(Boolean);
+  if (rows.length && tabId === "inicio") {
+    const head = rows[0].items.slice(0, SLIDE_DETAILS);
+    const details = await Promise.all(head.map(async (it) => {
+      try {
+        return parseAnime(await pageText2(SITE + "/anime/" + it.ref));
+      } catch (_) {
+        return null;
+      }
+    }));
+    head.forEach((it, i) => {
+      const d = details[i];
+      if (d) {
+        if (d.backdrop) it.backdrop = d.backdrop;
+        if (!it.overview && d.overview) it.overview = d.overview;
+      }
+    });
+  }
   return { rows };
 }
 function metaTitle(title) {
   return String(title || "").replace(/\s+(?:latino|castellano|subtitulado|japon[eé]s|sub espa[nñ]ol)\s*$/i, "").replace(/\s+\((?:\d{4}|latino|castellano)\)\s*$/i, "").replace(/\s+(?:S\d+|temporada\s*\d+|\d+(?:st|nd|rd|th)\s+season)\s*$/i, "").replace(/\s*[:\-–]?\s*(?:la\s+)?pel[ií]culas?\s*$/i, "").replace(/\s+(?:latino|castellano|subtitulado|japon[eé]s)\s*$/i, "").replace(/[\s,:;\-–]+$/, "").trim();
 }
 var metaType = (title) => /pel[ií]culas?/i.test(String(title || "")) ? "movie" : "series";
-var browseInstance = null;
-var browseScreen = () => browseInstance ?? (browseInstance = makeStandardScreen({
-  kino,
-  name: BRAND,
-  nameEn: BRAND,
-  needsResolver: false,
-  hasSettings: true,
-  tabs: TABS.map(({ id, es, en }) => ({ id, label: es, labelEn: en })),
-  loadTab,
-  homeKey: null,
-  titleOf: (c) => metaTitle(c.title),
-  typeOf: (c) => metaType(c.title)
-}));
-async function screen(ctx) {
+var SECTION_IDS = ["inicio", "series", "peliculas", "generos"];
+var sectionData = /* @__PURE__ */ new Map();
+var DEFAULT_SECTION = "inicio";
+var sectionOf = (state) => isSection(state && state.section) ? state.section : DEFAULT_SECTION;
+var notePlayed = () => {
+};
+async function screen(arg) {
   await null;
-  return browseScreen().screen(ctx && typeof ctx === "object" ? ctx : {});
+  const ctx = arg && typeof arg === "object" ? arg : {};
+  const state = ctx.state || {};
+  if (ctx.route && ctx.route.name === "settings") return settingsView(ctx);
+  const section = sectionOf(state);
+  if (section === "menu") return menuView(ctx);
+  const data = sectionData.get(section) || null;
+  const pending = Array.isArray(state.pending) && state.pending.length > 0 && !data;
+  const failed = !!(state.failed && state.failed[section]) && !data;
+  const root = {
+    ...pending ? { every: { ms: 1200, event: "tick" } } : {},
+    ...section === DEFAULT_SECTION ? {} : { onBack: "nav." + DEFAULT_SECTION }
+  };
+  return sectionView(ctx, data, { section, root, failed });
+}
+async function loadSection(section) {
+  if (sectionData.has(section)) return true;
+  try {
+    const page = await loadTab(section);
+    if (page && page.rows && page.rows.length) {
+      sectionData.set(section, page);
+      return true;
+    }
+    return false;
+  } catch (_) {
+    return false;
+  }
 }
 async function screenEvent(ev) {
-  await null;
-  return browseScreen().screenEvent(ev && typeof ev === "object" ? ev : {});
+  const e = ev && typeof ev === "object" ? ev : {};
+  const name = e.name != null ? e.name : e.event;
+  const state = e.state || {};
+  const nav = navSection(name);
+  if (nav) {
+    if (nav === "menu") return { state: { section: "menu" } };
+    const pending = sectionData.has(nav) ? [] : [nav];
+    return { state: { section: nav, pending, failed: null } };
+  }
+  switch (name) {
+    case "open": {
+      const section = sectionOf(state);
+      return { state: { section, pending: sectionData.has(section) ? [] : [section], failed: null } };
+    }
+    case "tick": {
+      const pending = Array.isArray(state.pending) ? state.pending : [];
+      if (!pending.length) return null;
+      const [next, ...rest] = pending;
+      const ok = SECTION_IDS.includes(next) ? await loadSection(next) : true;
+      const failed = { ...state.failed || {} };
+      if (ok) delete failed[next];
+      else failed[next] = true;
+      return { state: { pending: rest, failed } };
+    }
+    case "retry": {
+      const section = sectionOf(state);
+      sectionData.delete(section);
+      return { state: { pending: [section], failed: null } };
+    }
+    case "openSettings":
+      return { route: { push: "settings" }, state: { fromScreen: true } };
+    case "back":
+      if (e.route && e.route.name === "settings" && !state.fromScreen) return { close: true };
+      return { route: { pop: true }, state: { fromScreen: false } };
+    default:
+      return null;
+  }
 }
 export {
   TABS,
@@ -2073,6 +1595,7 @@ export {
   home,
   metaTitle,
   metaType,
+  notePlayed,
   resolve,
   screen,
   screenEvent,

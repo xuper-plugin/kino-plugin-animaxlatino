@@ -1,7 +1,7 @@
 {
   "id": "animaxlatino",
   "name": "Animax Latino",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "apiVersion": 9,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -196,6 +196,6 @@
   "discoverable": false,
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "0feb157a25365758e68e97efadd25aaeeaa500752254f3cfa5379a2d6916de1f2210102d3c9941665a8d08ec645c910910a417790efc0208cbbc28a2b1b9c205"
+    "value": "9933e5951ee368fcf2f91ca0a30d36ce8306873f6093c1bb312dd750323d3db01b9316fac8621ab2e0a17f978c01696ad15b1f7c3691c85fe5d99c7a99aee20f"
   }
 }

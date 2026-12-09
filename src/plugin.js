@@ -6,11 +6,11 @@
 import { extractorFor } from "./extractors/index.js";
 import { makeRequester, requestPool, UA } from "./util/http.js";
 import { SITE, parseAnime, parsePlayers, seriesOfEpisode } from "./site.js";
-import { makeStandardScreen } from "./std/index.js";
+import { navSection, isSection } from "./ui/shell.js";
+import { sectionView, menuView, settingsView } from "./ui/cine.js";
 import { t } from "./i18n.js";
 
 const ANIMAX = "https://animaxlatino.ai.studio";
-const BRAND = "Animax Latino";
 const MAX_COPIES = 8;
 const TRY_AT_ONCE = 3; // servers opened together when an episode is played
 const CALL_MS = 16000;
@@ -159,17 +159,26 @@ export async function resolve(ref) {
     return opened[i] ? { ...opened[i], label: labelOf(s) } : { label: labelOf(s), ref: slug + "|" + s.n };
   }).slice(0, MAX_COPIES - 1);
   const out = { ...opened[at], label: labelOf(first), alternatives };
-  try { browseScreen().notePlayed(seriesOfEpisode(slug)); } catch (_) { /* never fails a play */ }
+  try { notePlayed(seriesOfEpisode(slug)); } catch (_) { /* never fails a play */ }
   return out;
 }
 
 // ---------- the browse screen (std, same design as MegaVideo) ----------
 
-/** A tab's page for the standard screen: its API rows, fetched together. */
+const SLIDE_DETAILS = 5; // títulos del hero cuya página se lee para darle un backdrop ancho
+
+/** La página de una sección: sus filas de la API, en paralelo; el inicio enriquece el hero con backdrops. */
 async function loadTab(tabId) {
   const tab = TABS.find((x) => x.id === tabId);
   if (!tab) return { rows: [] };
   const rows = (await Promise.all(tab.rows.map(rowOf))).filter(Boolean);
+  if (rows.length && tabId === "inicio") {
+    const head = rows[0].items.slice(0, SLIDE_DETAILS);
+    const details = await Promise.all(head.map(async (it) => {
+      try { return parseAnime(await pageText(SITE + "/anime/" + it.ref)); } catch (_) { return null; }
+    }));
+    head.forEach((it, i) => { const d = details[i]; if (d) { if (d.backdrop) it.backdrop = d.backdrop; if (!it.overview && d.overview) it.overview = d.overview; } });
+  }
   return { rows };
 }
 
@@ -187,28 +196,80 @@ export function metaTitle(title) {
 
 export const metaType = (title) => (/pel[ií]culas?/i.test(String(title || "")) ? "movie" : "series");
 
-let browseInstance = null;
-const browseScreen = () => (browseInstance ??= makeStandardScreen({
-  kino,
-  name: BRAND,
-  nameEn: BRAND,
-  needsResolver: false,
-  hasSettings: true,
-  tabs: TABS.map(({ id, es, en }) => ({ id, label: es, labelEn: en })),
-  loadTab,
-  homeKey: null,
-  titleOf: (c) => metaTitle(c.title),
-  typeOf: (c) => metaType(c.title),
-}));
+// ---------- the Cine screen (same look as MegaVideo) ----------
+// A pure view from state + an in-memory cache of each section's rows; a timer (tick) loads the active
+// section the first time it is shown, one section per plugin call (no prefetch).
 
-export async function screen(ctx) {
+const SECTION_IDS = ["inicio", "series", "peliculas", "generos"];
+const sectionData = new Map(); // section -> { rows }
+const DEFAULT_SECTION = "inicio";
+
+const sectionOf = (state) => (isSection(state && state.section) ? state.section : DEFAULT_SECTION);
+const notePlayed = () => { /* animaxlatino no lleva historial local */ };
+
+export async function screen(arg) {
   await null;
-  return browseScreen().screen(ctx && typeof ctx === "object" ? ctx : {});
+  const ctx = arg && typeof arg === "object" ? arg : {};
+  const state = ctx.state || {};
+  if (ctx.route && ctx.route.name === "settings") return settingsView(ctx);
+  const section = sectionOf(state);
+  if (section === "menu") return menuView(ctx);
+  const data = sectionData.get(section) || null;
+  const pending = Array.isArray(state.pending) && state.pending.length > 0 && !data;
+  const failed = !!(state.failed && state.failed[section]) && !data;
+  const root = {
+    ...(pending ? { every: { ms: 1200, event: "tick" } } : {}),
+    ...(section === DEFAULT_SECTION ? {} : { onBack: "nav." + DEFAULT_SECTION }),
+  };
+  return sectionView(ctx, data, { section, root, failed });
+}
+
+async function loadSection(section) {
+  if (sectionData.has(section)) return true;
+  try {
+    const page = await loadTab(section);
+    if (page && page.rows && page.rows.length) { sectionData.set(section, page); return true; }
+    return false;
+  } catch (_) { return false; }
 }
 
 export async function screenEvent(ev) {
-  await null;
-  return browseScreen().screenEvent(ev && typeof ev === "object" ? ev : {});
+  const e = ev && typeof ev === "object" ? ev : {};
+  const name = e.name != null ? e.name : e.event;
+  const state = e.state || {};
+  const nav = navSection(name);
+  if (nav) {
+    if (nav === "menu") return { state: { section: "menu" } };
+    const pending = sectionData.has(nav) ? [] : [nav];
+    return { state: { section: nav, pending, failed: null } };
+  }
+  switch (name) {
+    case "open": {
+      const section = sectionOf(state);
+      return { state: { section, pending: sectionData.has(section) ? [] : [section], failed: null } };
+    }
+    case "tick": {
+      const pending = Array.isArray(state.pending) ? state.pending : [];
+      if (!pending.length) return null;
+      const [next, ...rest] = pending;
+      const ok = SECTION_IDS.includes(next) ? await loadSection(next) : true;
+      const failed = { ...(state.failed || {}) };
+      if (ok) delete failed[next]; else failed[next] = true;
+      return { state: { pending: rest, failed } };
+    }
+    case "retry": {
+      const section = sectionOf(state);
+      sectionData.delete(section);
+      return { state: { pending: [section], failed: null } };
+    }
+    case "openSettings":
+      return { route: { push: "settings" }, state: { fromScreen: true } };
+    case "back":
+      if (e.route && e.route.name === "settings" && !state.fromScreen) return { close: true };
+      return { route: { pop: true }, state: { fromScreen: false } };
+    default:
+      return null;
+  }
 }
 
-export { TABS };
+export { TABS, notePlayed };
