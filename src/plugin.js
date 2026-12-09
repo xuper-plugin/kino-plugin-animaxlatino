@@ -1,0 +1,214 @@
+// Animax Latino para Kino. El catálogo (inicio, búsqueda, géneros) viene de la API REST de
+// animaxlatino.ai.studio; los episodios y el video se leen de latanime.org (mismo backend) con los
+// extractores de kino-plugin-latanime. La pantalla usa el diseño estándar de xuper-plugin (std/),
+// el mismo que MegaVideo: barra fusionada con la marca, slider, pestañas y búsqueda de Kino.
+
+import { extractorFor } from "./extractors/index.js";
+import { makeRequester, requestPool, UA } from "./util/http.js";
+import { SITE, parseAnime, parsePlayers, seriesOfEpisode } from "./site.js";
+import { makeStandardScreen } from "./std/index.js";
+import { t } from "./i18n.js";
+
+const ANIMAX = "https://animaxlatino.ai.studio";
+const BRAND = "Animax Latino";
+const MAX_COPIES = 8;
+const TRY_AT_ONCE = 3; // servers opened together when an episode is played
+const CALL_MS = 16000;
+
+// ---------- catalog: animaxlatino.ai.studio REST API ----------
+
+async function animaxGet(path) {
+  const r = await kino.fetch(ANIMAX + path, { headers: { Accept: "application/json", "User-Agent": UA } });
+  if (!r.ok) throw kino.error("unavailable", "animax " + r.status, { userMessage: t(kino, "siteDown") });
+  return r.json();
+}
+
+/** One API anime → the card Kino draws. The slug is both the id and the latanime.org ref. */
+function animaxCard(a) {
+  const movie = /pel[íi]cula/i.test(a.format || "");
+  const c = { id: a.slug, ref: a.slug, title: String(a.title || "").slice(0, 120), kind: movie ? "movie" : "series" };
+  if (a.poster) c.poster = a.poster;
+  if (a.year) c.year = a.year;
+  if (a.synopsis) c.overview = String(a.synopsis).trim().slice(0, 1000);
+  if (Array.isArray(a.genres) && a.genres.length) c.genres = a.genres.slice(0, 10);
+  return c;
+}
+
+// The screen's tabs and the API rows each one shows. The site is ~100% series, so there is no
+// server-side movie filter: movies surface through the `q=pelicula` search.
+const TABS = [
+  { id: "inicio", es: "Inicio", en: "Home", rows: [
+    { id: "populares", es: "Populares", en: "Popular", q: "?sort=popular&limit=24" },
+    { id: "recientes", es: "Recientes", en: "Recent", q: "?sort=recent&limit=24" },
+    { id: "actualizadas", es: "Actualizadas", en: "Updated", q: "?sort=updated&limit=24" },
+    { id: "peliculas", es: "Películas", en: "Movies", q: "?q=pelicula&limit=20" },
+  ] },
+  { id: "series", es: "Series", en: "Series", rows: [
+    { id: "series-pop", es: "Series populares", en: "Popular series", q: "?sort=popular&limit=24" },
+    { id: "series-rec", es: "Series recientes", en: "Recent series", q: "?sort=recent&limit=24" },
+    { id: "series-upd", es: "Actualizadas", en: "Updated", q: "?sort=updated&limit=24" },
+  ] },
+  { id: "peliculas", es: "Películas", en: "Movies", rows: [
+    { id: "movies-all", es: "Todas las películas", en: "All movies", q: "?q=pelicula&limit=40" },
+  ] },
+  { id: "generos", es: "Géneros", en: "Genres", rows: [
+    { id: "g-accion", es: "Acción", en: "Action", q: "?genero=Acci%C3%B3n&limit=20" },
+    { id: "g-aventura", es: "Aventura", en: "Adventure", q: "?genero=Aventura&limit=20" },
+    { id: "g-comedia", es: "Comedia", en: "Comedy", q: "?genero=Comedia&limit=20" },
+    { id: "g-drama", es: "Drama", en: "Drama", q: "?genero=Drama&limit=20" },
+    { id: "g-fantasia", es: "Fantasía", en: "Fantasy", q: "?genero=Fantas%C3%ADa&limit=20" },
+    { id: "g-romance", es: "Romance", en: "Romance", q: "?genero=Romance&limit=20" },
+    { id: "g-shonen", es: "Shonen", en: "Shonen", q: "?genero=Shonen&limit=20" },
+    { id: "g-sobrenatural", es: "Sobrenatural", en: "Supernatural", q: "?genero=Sobrenatural&limit=20" },
+  ] },
+];
+
+async function rowOf(row) {
+  try {
+    const data = await animaxGet("/api/animes" + row.q);
+    const items = (data.items || []).map(animaxCard);
+    return items.length ? { id: row.id, title: row.es, titleEn: row.en, ref: row.id, items } : null;
+  } catch (_) { return null; }
+}
+
+async function pageText(url) {
+  const r = await kino.fetch(url, { headers: { "User-Agent": UA, Accept: "text/html" } });
+  if (!r.ok) throw kino.error("unavailable", url + " answered " + r.status, { userMessage: t(kino, "siteDown") });
+  return r.text();
+}
+
+export async function home() {
+  const rows = (await Promise.all(TABS[0].rows.map(rowOf))).filter(Boolean);
+  if (!rows.length) throw kino.error("unavailable", "no content", { userMessage: t(kino, "siteDown") });
+  return rows.map(({ titleEn, ...row }) => row);
+}
+
+export async function browse(ref, cursor) {
+  const page = Math.max(1, parseInt(cursor, 10) || 1);
+  const data = await animaxGet("/api/animes?sort=popular&limit=24&page=" + page);
+  const items = (data.items || []).map(animaxCard);
+  return { items: items.slice(0, 100), next: (data.totalPages || 1) > page ? String(page + 1) : undefined };
+}
+
+export async function search(query) {
+  const q = String((query && query.q) || "").trim();
+  if (!q) return [];
+  try {
+    const data = await animaxGet("/api/animes?q=" + encodeURIComponent(q) + "&limit=60");
+    return (data.items || []).map(animaxCard).slice(0, 60);
+  } catch (_) { return []; }
+}
+
+export async function episodes(ref) {
+  if (!/^[\w-]{1,160}$/.test(String(ref || ""))) throw kino.error("not_found");
+  const info = parseAnime(await pageText(SITE + "/anime/" + ref));
+  if (!info) throw kino.error("not_found", "no such anime");
+  const list = info.episodes.map((e) => ({ season: 1, number: Math.min(99999, Math.max(1, Math.floor(e.number))), ref: e.ref, title: e.title, ...(e.still ? { still: e.still } : {}) }));
+  list.sort((a, b) => a.number - b.number);
+  return {
+    series: { title: info.title, overview: info.overview, poster: info.poster, backdrop: info.backdrop, genres: info.genres },
+    episodes: list,
+  };
+}
+
+// ---------- servers (latanime.org embeds) ----------
+
+const PREFER = ["streamwish", "vidhide", "mp4upload", "mixdrop", "uqload", "hexload", "okru", "voe", "byse", "streamtape", "dood", "savefiles"];
+const understood = (link) => extractorFor(link) !== null;
+function rankOf(name) {
+  const i = PREFER.indexOf(name);
+  return i < 0 ? PREFER.length : i;
+}
+export function serversOf(html, preferred = "") {
+  const list = parsePlayers(html).filter((p) => understood(p.link)).map((p, n) => ({ ...p, n, kind: extractorFor(p.link).name }));
+  const rank = (k) => (k === preferred ? -1 : rankOf(k));
+  return list.sort((a, b) => rank(a.kind) - rank(b.kind) || a.n - b.n).slice(0, MAX_COPIES);
+}
+const labelOf = (s) => (s.name + " · " + hostName(s.link)).slice(0, 48);
+function hostName(link) { try { return new URL(link).hostname.replace(/^www\./, ""); } catch (_) { return "servidor"; } }
+
+export async function resolve(ref) {
+  const [slug, pick] = String(ref || "").split("|");
+  if (!/^[\w-]{1,160}$/.test(slug)) throw kino.error("not_found");
+  let preferred = "";
+  try { preferred = String(kino.config.get("server") || ""); } catch (_) { /* usual order */ }
+  const servers = serversOf(await pageText(SITE + "/ver/" + slug), preferred === "auto" ? "" : preferred);
+  if (!servers.length) throw kino.error("not_found", "no servers", { userMessage: t(kino, "noServer") });
+  const pool = requestPool(54);
+  const deadline = Date.now() + CALL_MS;
+  const open = (s) => extractorFor(s.link).extract(s.link, makeRequester(kino, { budget: 6, deadline, pools: [pool], maxMs: 8000 }), kino).catch(() => null);
+
+  if (pick !== undefined) {
+    const s = servers.find((x) => String(x.n) === pick);
+    const stream = s && (await open(s));
+    if (!stream) throw kino.error("not_found", "that server did not open");
+    return { ...stream, label: labelOf(s) };
+  }
+
+  const opened = new Array(servers.length).fill(null);
+  let at = -1;
+  for (let from = 0; from < servers.length && at < 0 && Date.now() < deadline - 1500; from += TRY_AT_ONCE) {
+    const got = await Promise.all(servers.slice(from, from + TRY_AT_ONCE).map(open));
+    got.forEach((g, i) => { opened[from + i] = g; });
+    at = opened.findIndex(Boolean);
+  }
+  if (at < 0) throw kino.error("not_found", "no server opened", { userMessage: t(kino, "noServer") });
+  const first = servers[at];
+  const alternatives = servers.filter((s) => s !== first).map((s) => {
+    const i = servers.indexOf(s);
+    return opened[i] ? { ...opened[i], label: labelOf(s) } : { label: labelOf(s), ref: slug + "|" + s.n };
+  }).slice(0, MAX_COPIES - 1);
+  const out = { ...opened[at], label: labelOf(first), alternatives };
+  try { browseScreen().notePlayed(seriesOfEpisode(slug)); } catch (_) { /* never fails a play */ }
+  return out;
+}
+
+// ---------- the browse screen (std, same design as MegaVideo) ----------
+
+/** A tab's page for the standard screen: its API rows, fetched together. */
+async function loadTab(tabId) {
+  const tab = TABS.find((x) => x.id === tabId);
+  if (!tab) return { rows: [] };
+  const rows = (await Promise.all(tab.rows.map(rowOf))).filter(Boolean);
+  return { rows };
+}
+
+/** A title as TMDB knows it: without the language the site adds, the season, the part or the word "Película". */
+export function metaTitle(title) {
+  return String(title || "")
+    .replace(/\s+(?:latino|castellano|subtitulado|japon[eé]s|sub espa[nñ]ol)\s*$/i, "")
+    .replace(/\s+\((?:\d{4}|latino|castellano)\)\s*$/i, "")
+    .replace(/\s+(?:S\d+|temporada\s*\d+|\d+(?:st|nd|rd|th)\s+season)\s*$/i, "")
+    .replace(/\s*[:\-–]?\s*(?:la\s+)?pel[ií]culas?\s*$/i, "")
+    .replace(/\s+(?:latino|castellano|subtitulado|japon[eé]s)\s*$/i, "")
+    .replace(/[\s,:;\-–]+$/, "")
+    .trim();
+}
+
+export const metaType = (title) => (/pel[ií]culas?/i.test(String(title || "")) ? "movie" : "series");
+
+let browseInstance = null;
+const browseScreen = () => (browseInstance ??= makeStandardScreen({
+  kino,
+  name: BRAND,
+  nameEn: BRAND,
+  needsResolver: false,
+  hasSettings: true,
+  tabs: TABS.map(({ id, es, en }) => ({ id, label: es, labelEn: en })),
+  loadTab,
+  homeKey: null,
+  titleOf: (c) => metaTitle(c.title),
+  typeOf: (c) => metaType(c.title),
+}));
+
+export async function screen(ctx) {
+  await null;
+  return browseScreen().screen(ctx && typeof ctx === "object" ? ctx : {});
+}
+
+export async function screenEvent(ev) {
+  await null;
+  return browseScreen().screenEvent(ev && typeof ev === "object" ? ev : {});
+}
+
+export { TABS };
