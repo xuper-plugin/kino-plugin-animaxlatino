@@ -1,0 +1,6 @@
+*.pem
+.kino-secrets.json
+.kino-storage.json
+.kino-cookies.json
+sdk/
+contract.json

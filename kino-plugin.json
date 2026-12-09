@@ -1,0 +1,201 @@
+{
+  "id": "animaxlatino",
+  "name": "Animax Latino",
+  "version": "1.0.0",
+  "apiVersion": 9,
+  "entry": "plugin.js",
+  "icon": "icon.png",
+  "description": "Anime en español latino desde Animax Latino: series, películas y últimos episodios. Catálogo propio con géneros, buscador y pantalla dedicada.",
+  "author": "xuper-plugin",
+  "color": "#0da1b5",
+  "categories": [
+    "anime"
+  ],
+  "theme": {
+    "accent": "#0da1b5",
+    "onAccent": "#061219",
+    "background": "#050e14",
+    "surface": "#0b1e26",
+    "highlight": "#7fe6f4"
+  },
+  "browser": true,
+  "hosts": [
+    "animaxlatino.ai.studio",
+    "latanime.org",
+    "*.latanime.org",
+    "filemoon.sx",
+    "*.filemoon.sx",
+    "byse.sx",
+    "*.byse.sx",
+    "bysezoxexe.com",
+    "*.bysezoxexe.com",
+    "bysezejataos.com",
+    "*.bysezejataos.com",
+    "bysebuho.com",
+    "*.bysebuho.com",
+    "bysevepoin.com",
+    "*.bysevepoin.com",
+    "byseqekaho.com",
+    "*.byseqekaho.com",
+    "dood.la",
+    "*.dood.la",
+    "dood.yt",
+    "*.dood.yt",
+    "dood.to",
+    "*.dood.to",
+    "dood.so",
+    "*.dood.so",
+    "doodstream.com",
+    "*.doodstream.com",
+    "ds2play.com",
+    "*.ds2play.com",
+    "playmogo.com",
+    "*.playmogo.com",
+    "goodstream.one",
+    "*.goodstream.one",
+    "hexload.com",
+    "*.hexload.com",
+    "mixdrop.top",
+    "*.mixdrop.top",
+    "mixdrop.co",
+    "*.mixdrop.co",
+    "mixdrop.to",
+    "*.mixdrop.to",
+    "mxdrop.click",
+    "*.mxdrop.click",
+    "mxcontent.net",
+    "*.mxcontent.net",
+    "mp4upload.com",
+    "*.mp4upload.com",
+    "nupload.me",
+    "*.nupload.me",
+    "ok.ru",
+    "*.ok.ru",
+    "savefiles.com",
+    "*.savefiles.com",
+    "streamhls.to",
+    "*.streamhls.to",
+    "streamtape.com",
+    "*.streamtape.com",
+    "streamtape.to",
+    "*.streamtape.to",
+    "shavetape.cash",
+    "*.shavetape.cash",
+    "hlswish.com",
+    "*.hlswish.com",
+    "streamwish.com",
+    "*.streamwish.com",
+    "streamwish.to",
+    "*.streamwish.to",
+    "strwish.com",
+    "*.strwish.com",
+    "wishembed.com",
+    "*.wishembed.com",
+    "filelions.com",
+    "*.filelions.com",
+    "vidhide.com",
+    "*.vidhide.com",
+    "vidhidepro.com",
+    "*.vidhidepro.com",
+    "vidhideplus.com",
+    "*.vidhideplus.com",
+    "uqload.com",
+    "*.uqload.com",
+    "uqload.co",
+    "*.uqload.co",
+    "vimeos.net",
+    "*.vimeos.net",
+    "voe.sx",
+    "*.voe.sx",
+    "wishembed.pro",
+    "*.wishembed.pro"
+  ],
+  "streamHosts": "any",
+  "capabilities": [
+    "search",
+    "home",
+    "browse",
+    "episodes",
+    "resolve"
+  ],
+  "enhancements": {
+    "14": {
+      "capabilities": [
+        "screen"
+      ],
+      "screen": {
+        "label": "Animax Latino",
+        "labelEn": "Animax Latino",
+        "icon": "movie",
+        "menuOpens": "screen",
+        "opensFrom": [
+          "menu",
+          "settings"
+        ],
+        "settingsButton": {
+          "label": "Abrir Animax Latino",
+          "labelEn": "Open Animax Latino"
+        },
+        "settingsIn": "screen"
+      }
+    },
+    "19": {
+      "capabilities": [
+        "screen"
+      ]
+    }
+  },
+  "settings": [
+    {
+      "key": "server",
+      "type": "select",
+      "label": "Servidor preferido",
+      "labelEn": "Preferred server",
+      "default": "auto",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Automático",
+          "labelEn": "Automatic"
+        },
+        {
+          "value": "streamwish",
+          "label": "StreamWish",
+          "labelEn": "StreamWish"
+        },
+        {
+          "value": "vidhide",
+          "label": "VidHide",
+          "labelEn": "VidHide"
+        },
+        {
+          "value": "mp4upload",
+          "label": "Mp4Upload",
+          "labelEn": "Mp4Upload"
+        },
+        {
+          "value": "mixdrop",
+          "label": "MixDrop",
+          "labelEn": "MixDrop"
+        },
+        {
+          "value": "voe",
+          "label": "VOE",
+          "labelEn": "VOE"
+        },
+        {
+          "value": "okru",
+          "label": "ok.ru",
+          "labelEn": "ok.ru"
+        }
+      ],
+      "hint": "Se prueba primero al reproducir; si no abre, se siguen los demás.",
+      "hintEn": "It is tried first when you play; if it does not open, the others follow."
+    }
+  ],
+  "discoverable": false,
+  "signature": {
+    "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
+    "value": "28bd9b159c8e827e2baaf3e4737ba75ad948ddef57746927e4baff680af4ac08d913f46a250e651d604e04f1e8e4df9021d42839a3d58bb435ff0da9a29bc50e"
+  }
+}
