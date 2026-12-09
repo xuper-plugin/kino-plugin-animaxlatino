@@ -1,22 +1,22 @@
 {
   "id": "animaxlatino",
   "name": "Animax Latino",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "apiVersion": 9,
   "entry": "plugin.js",
   "icon": "icon.png",
   "description": "Anime en español latino desde Animax Latino: series, películas y últimos episodios. Catálogo propio con géneros, buscador y pantalla dedicada.",
   "author": "xuper-plugin",
-  "color": "#0da1b5",
+  "color": "#0078c0",
   "categories": [
     "anime"
   ],
   "theme": {
-    "accent": "#0da1b5",
-    "onAccent": "#061219",
-    "background": "#050e14",
-    "surface": "#0b1e26",
-    "highlight": "#7fe6f4"
+    "accent": "#0078c0",
+    "onAccent": "#FFFFFF",
+    "background": "#041424",
+    "surface": "#0a2740",
+    "highlight": "#4fb0e8"
   },
   "browser": true,
   "hosts": [
@@ -196,6 +196,6 @@
   "discoverable": false,
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "100bfb12c1700939e1dd4e2f39143547ceaf1288c46dff786afb02702a1846491a0751c447361425ae9b788285ac7bb9c35e203936e56cc8c79d0c71bbf04303"
+    "value": "6ab6eec77b68556ce352fb6f17e445dfe83f17e23f6125d3b8580895ac601bdf17354f92ba76121f78026265fc778d0a3b1a88b641fffc7f5d2525534939380a"
   }
 }
