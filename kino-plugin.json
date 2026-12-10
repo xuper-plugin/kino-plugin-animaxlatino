@@ -1,7 +1,7 @@
 {
   "id": "animaxlatino",
   "name": "Animax Latino",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "apiVersion": 20,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -171,7 +171,7 @@
   "discoverable": true,
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "f224e3e624dcf2cc8d450d4dea5aaa99c582ffc42232b024324dc1755db75828a1bb4ed897845469f30f2ed2a18c7e0b44236ad39e1db608fb38fb5e47838400"
+    "value": "92a544eca34d6f3bedc1990257a6ce6968e16ff2b28c2a6b5920206a2dbebbe26aec83ad481326c56af4dc02ac8111da4a56b473f5bcfc75e26c37dbd5961402"
   },
   "screen": {
     "label": "Animax Latino",
@@ -200,5 +200,8 @@
   "recommends": [
     "xuper-plugin/kino-plugin-kino-resolver"
   ],
-  "liveStreamHosts": "any"
+  "liveStreamHosts": "any",
+  "enhancements": {
+    "36": {}
+  }
 }

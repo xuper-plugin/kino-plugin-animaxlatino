@@ -159,7 +159,7 @@ __export(streamwish_exports, {
 var kino_plugin_default = {
   id: "animaxlatino",
   name: "Animax Latino",
-  version: "1.5.0",
+  version: "1.5.1",
   apiVersion: 20,
   entry: "plugin.js",
   icon: "icon.png",
@@ -329,7 +329,7 @@ var kino_plugin_default = {
   discoverable: true,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "3571c912358a3327b9dd3815e3cae76cc5ab68341a6a3896e522d4db4558688793d65e807469d16c07d8abd1e0635190affdb463d50a54d1423e17f67449f30a"
+    value: "f224e3e624dcf2cc8d450d4dea5aaa99c582ffc42232b024324dc1755db75828a1bb4ed897845469f30f2ed2a18c7e0b44236ad39e1db608fb38fb5e47838400"
   },
   screen: {
     label: "Animax Latino",
@@ -358,7 +358,10 @@ var kino_plugin_default = {
   recommends: [
     "xuper-plugin/kino-plugin-kino-resolver"
   ],
-  liveStreamHosts: "any"
+  liveStreamHosts: "any",
+  enhancements: {
+    "36": {}
+  }
 };
 
 // src/util/hosts.js
@@ -1506,7 +1509,12 @@ async function resolveLive(id) {
     const d = await r.json();
     const url2 = d.streamUrl || Array.isArray(d.fallbackStreams) && d.fallbackStreams[0] && d.fallbackStreams[0].url;
     if (!url2) throw kino.error("not_found", "no live stream");
-    return { url: abs(url2), mime: hlsMime(url2) };
+    const out = { url: abs(url2), mime: hlsMime(url2) };
+    const off = Number(d.startOffsetSeconds);
+    if (typeof kino.pluginApiVersion === "number" && kino.pluginApiVersion >= 36 && Number.isFinite(off) && off > 0) {
+      out.startAtMs = Math.min(864e5, Math.round(off * 1e3));
+    }
+    return out;
   }
   const url = c.proxyUrl || c.streamUrl;
   if (!url) throw kino.error("not_found", "no stream");
