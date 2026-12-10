@@ -79,7 +79,10 @@ export function shell(ctx, { section = "inicio", body, root = {}, inset = true, 
   const top = insets.top + PILL_TOP;
   const fill = { top: 0, left: 0, right: 0, bottom: 0 };
 
-  if (c.immersive || (tv && !inset)) {
+  // El Stack superpuesto (cuerpo edge-to-edge bajo controles flotantes) es solo para el modo inmersivo
+  // del teléfono. En TV `immersive` está apagado, así que el catálogo usa la Columna de abajo (nav arriba,
+  // cuerpo debajo): sin eso el hero quedaba detrás de la nav y rompía el foco del D-pad.
+  if (c.immersive) {
     const head = tv ? PILL_TOP + 56 : top + PILL_H + PILL_TOP;
     const content = inset ? [{ type: "Column", key: "cineBody", positioned: fill, children: [
       { type: "Spacer", key: "cineTop", h: snap(head) },

@@ -104,7 +104,7 @@ export function sectionView(ctx, data, { section = "inicio", root = {}, failed =
   else if (failed) body.push({ type: "MaterialBanner", key: "loadFailed", role: "error", ...twin("No pudimos cargar el catálogo.", "We could not load the catalog."), action: { labelText: "Reintentar", labelTextEn: "Retry", onTap: "retry" } });
   else body.push(railSkeleton(1), railSkeleton(2));
   const scroll = { type: "SingleChildScrollView", key: "cine-scroll-" + section,
-    ...(c.immersive || (ctx && ctx.device === "tv") ? { positioned: { top: 0, left: 0, right: 0, bottom: 0 } } : { flex: 1 }),
+    ...(c.immersive ? { positioned: { top: 0, left: 0, right: 0, bottom: 0 } } : { flex: 1 }),
     children: [
       head,
       { type: "Column", key: "cineRows", gap: 24, padding: side, crossAxisAlignment: "stretch", children: body },

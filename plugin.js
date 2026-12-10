@@ -329,7 +329,7 @@ var kino_plugin_default = {
   discoverable: true,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "92a544eca34d6f3bedc1990257a6ce6968e16ff2b28c2a6b5920206a2dbebbe26aec83ad481326c56af4dc02ac8111da4a56b473f5bcfc75e26c37dbd5961402"
+    value: "ee211c924ea4572dc21bc2bf261c6d999cd045bb99852f3f43067807e3faf3c70551d69905ede8041e74676392748384b09b001782dfd22737939ac782e95107"
   },
   screen: {
     label: "Animax Latino",
@@ -1155,7 +1155,7 @@ function shell(ctx, { section = "inicio", body, root = {}, inset = true, back = 
   const { insets } = c;
   const top = insets.top + PILL_TOP;
   const fill = { top: 0, left: 0, right: 0, bottom: 0 };
-  if (c.immersive || tv && !inset) {
+  if (c.immersive) {
     const head = tv ? PILL_TOP + 56 : top + PILL_H + PILL_TOP;
     const content = inset ? [{ type: "Column", key: "cineBody", positioned: fill, children: [
       { type: "Spacer", key: "cineTop", h: snap(head) },
@@ -1274,7 +1274,7 @@ function sectionView(ctx, data, { section = "inicio", root = {}, failed = false 
   const scroll = {
     type: "SingleChildScrollView",
     key: "cine-scroll-" + section,
-    ...c.immersive || ctx && ctx.device === "tv" ? { positioned: { top: 0, left: 0, right: 0, bottom: 0 } } : { flex: 1 },
+    ...c.immersive ? { positioned: { top: 0, left: 0, right: 0, bottom: 0 } } : { flex: 1 },
     children: [
       head,
       { type: "Column", key: "cineRows", gap: 24, padding: side, crossAxisAlignment: "stretch", children: body },
