@@ -129,7 +129,7 @@ export function menuView(ctx) {
     root: { onBack: "nav.inicio" }, inset: true, leading: "nav.inicio" });
 }
 
-const iconOf = (id) => ({ inicio: "home", series: "live_tv", peliculas: "movie", generos: "category" }[id] || "chevron_right");
+const iconOf = (id) => ({ inicio: "home", envivo: "live_tv", series: "video_library", peliculas: "movie", generos: "category" }[id] || "chevron_right");
 
 function supportNode(device) {
   if (device === "tv") return { type: "QrImage", key: "donate", value: SUPPORT_URL, size: "large", labelText: "Apóyanos", labelTextEn: "Support us" };

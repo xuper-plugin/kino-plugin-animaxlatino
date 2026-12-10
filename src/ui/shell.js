@@ -21,11 +21,12 @@ export const sp = (n) => { const v = SPACES.find((x) => x >= n); return v === un
 /** Los destinos del menú, en orden; `id` es la sección (state.section) y el evento es "nav." + id. */
 export const SECTIONS = [
   { id: "inicio", label: "Inicio", labelEn: "Home" },
+  { id: "envivo", label: "En Vivo", labelEn: "Live TV" },
   { id: "series", label: "Series", labelEn: "Series" },
   { id: "peliculas", label: "Películas", labelEn: "Movies" },
   { id: "generos", label: "Géneros", labelEn: "Genres" },
 ];
-const NAV_RE = /^nav\.(inicio|series|peliculas|generos|menu)$/;
+const NAV_RE = /^nav\.(inicio|envivo|series|peliculas|generos|menu)$/;
 /** La sección que nombra un evento "nav.<section>", o null para cualquier otro evento. */
 export const navSection = (name) => { const m = typeof name === "string" ? NAV_RE.exec(name) : null; return m ? m[1] : null; };
 /** Si [id] es una sección válida: los destinos del menú y el menú mismo. */
@@ -58,7 +59,7 @@ function tvNav(section, SEARCH) {
   const go = (id) => item(id, s(id).label, s(id).labelEn, "nav." + id);
   return { type: "Row", key: "tvNav", gap: 8, crossAxisAlignment: "center", children: [
     { ...mark(32), key: "tvWordmark" },
-    go("inicio"), go("series"), go("peliculas"), go("generos"),
+    go("inicio"), go("envivo"), go("series"), go("peliculas"), go("generos"),
     item("search", "Buscar", "Search", SEARCH),
     item("menu", "Más", "More", "nav.menu"),
   ] };

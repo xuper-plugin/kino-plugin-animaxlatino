@@ -159,7 +159,7 @@ __export(streamwish_exports, {
 var kino_plugin_default = {
   id: "animaxlatino",
   name: "Animax Latino",
-  version: "1.4.0",
+  version: "1.5.0",
   apiVersion: 20,
   entry: "plugin.js",
   icon: "icon.png",
@@ -275,7 +275,8 @@ var kino_plugin_default = {
     "browse",
     "episodes",
     "resolve",
-    "screen"
+    "screen",
+    "channels"
   ],
   settings: [
     {
@@ -325,10 +326,10 @@ var kino_plugin_default = {
       hintEn: "It is tried first when you play; if it does not open, the others follow."
     }
   ],
-  discoverable: false,
+  discoverable: true,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "37544357d62fd0f08341d6181aba48a7bb036fc7fd83cfb30d393ad895fba99420c629857b1944437a06a386441d6a3e2452992d399ccc53c19ae33e8083ba0b"
+    value: "3571c912358a3327b9dd3815e3cae76cc5ab68341a6a3896e522d4db4558688793d65e807469d16c07d8abd1e0635190affdb463d50a54d1423e17f67449f30a"
   },
   screen: {
     label: "Animax Latino",
@@ -345,10 +346,6 @@ var kino_plugin_default = {
     },
     settingsIn: "screen"
   },
-  section: {
-    label: "Animax",
-    labelEn: "Animax"
-  },
   consumes: {
     resolver: {
       repo: "xuper-plugin/kino-plugin-kino-resolver",
@@ -360,7 +357,8 @@ var kino_plugin_default = {
   },
   recommends: [
     "xuper-plugin/kino-plugin-kino-resolver"
-  ]
+  ],
+  liveStreamHosts: "any"
 };
 
 // src/util/hosts.js
@@ -1087,11 +1085,12 @@ var sp = (n) => {
 };
 var SECTIONS = [
   { id: "inicio", label: "Inicio", labelEn: "Home" },
+  { id: "envivo", label: "En Vivo", labelEn: "Live TV" },
   { id: "series", label: "Series", labelEn: "Series" },
   { id: "peliculas", label: "Pel\xEDculas", labelEn: "Movies" },
   { id: "generos", label: "G\xE9neros", labelEn: "Genres" }
 ];
-var NAV_RE = /^nav\.(inicio|series|peliculas|generos|menu)$/;
+var NAV_RE = /^nav\.(inicio|envivo|series|peliculas|generos|menu)$/;
 var navSection = (name) => {
   const m = typeof name === "string" ? NAV_RE.exec(name) : null;
   return m ? m[1] : null;
@@ -1136,6 +1135,7 @@ function tvNav(section, SEARCH) {
   return { type: "Row", key: "tvNav", gap: 8, crossAxisAlignment: "center", children: [
     { ...mark(32), key: "tvWordmark" },
     go("inicio"),
+    go("envivo"),
     go("series"),
     go("peliculas"),
     go("generos"),
@@ -1297,7 +1297,7 @@ function menuView(ctx) {
     leading: "nav.inicio"
   });
 }
-var iconOf = (id) => ({ inicio: "home", series: "live_tv", peliculas: "movie", generos: "category" })[id] || "chevron_right";
+var iconOf = (id) => ({ inicio: "home", envivo: "live_tv", series: "video_library", peliculas: "movie", generos: "category" })[id] || "chevron_right";
 function supportNode(device) {
   if (device === "tv") return { type: "QrImage", key: "donate", value: SUPPORT_URL, size: "large", labelText: "Ap\xF3yanos", labelTextEn: "Support us" };
   return { type: "ElevatedButton", key: "donate", icon: "heart", labelText: "Ap\xF3yanos", labelTextEn: "Support us", onPressed: { go: { url: { href: SUPPORT_URL } } } };
@@ -1308,6 +1308,58 @@ function settingsView(ctx) {
     { type: "Divider", key: "setDiv" },
     supportNode(ctx && ctx.device === "tv" ? "tv" : "phone")
   ] }, root: { onBack: "back" }, inset: true, leading: "back" });
+}
+
+// src/ui/live.js
+var twin3 = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
+var hasVideoNode = () => !!(typeof kino !== "undefined" && kino.screen && Array.isArray(kino.screen.widgets) && kino.screen.widgets.includes("video"));
+function tile(ch, current, hasVideo) {
+  const playing = ch.id === current;
+  const onTap = hasVideo ? { event: "pickLive", arg: ch.id } : { go: { play: { ref: "live:" + ch.id, kind: "live", title: ch.title } } };
+  const leading = ch.logo ? { type: "CircleAvatar", key: "av-" + ch.id, image: ch.logo } : { type: "Icon", key: "av-" + ch.id, name: "live_tv" };
+  return {
+    type: "ListTile",
+    key: "lc-" + ch.id,
+    leading,
+    title: ch.title,
+    titleEn: ch.title,
+    ...playing ? { ...twin3("Reproduciendo", "Playing", "subtitle"), selected: true } : {},
+    onTap
+  };
+}
+var liveSkeleton = () => ({ type: "Column", key: "liveSkel", gap: 12, children: [
+  { type: "Skeleton", key: "liveSkelV", shape: "block", height: 200 },
+  ...[1, 2, 3, 4].map((i) => ({ type: "Skeleton", key: "liveSkelR" + i, shape: "line", width: 240 }))
+] });
+function liveView(ctx, data, { section = "envivo", root = {}, failed = false, state = {} } = {}) {
+  const c = caps(ctx);
+  const channels = data && Array.isArray(data.channels) ? data.channels : null;
+  const hasVideo = hasVideoNode();
+  const body = [];
+  if (!channels || !channels.length) {
+    if (failed) body.push({ type: "MaterialBanner", key: "liveFail", role: "error", ...twin3("No pudimos cargar los canales.", "We could not load the channels."), action: { labelText: "Reintentar", labelTextEn: "Retry", onTap: "retry" } });
+    else body.push(liveSkeleton());
+  } else {
+    const current = channels.some((x) => x.id === state.channel) ? state.channel : channels[0].id;
+    const cur = channels.find((x) => x.id === current);
+    if (hasVideo) body.push({ type: "video", key: "liveVideo", source: { channel: current }, aspect: "16:9" });
+    if (cur) body.push({ type: "Row", key: "liveNow", gap: 8, crossAxisAlignment: "center", children: [
+      { type: "Badge", key: "liveTag", text: "EN VIVO", textEn: "LIVE", color: "error" },
+      { type: "Text", key: "liveTitle", style: "h4", bold: true, maxLines: 1, text: cur.title, textEn: cur.title }
+    ] });
+    const cats = [...new Set(channels.map((x) => x.category))];
+    cats.forEach((cat, ci) => {
+      body.push({ type: "Text", key: "cat-" + ci, style: "label", color: "muted", bold: true, text: cat, textEn: cat });
+      channels.filter((x) => x.category === cat).forEach((ch) => body.push(tile(ch, current, hasVideo)));
+    });
+  }
+  const scroll = {
+    type: "SingleChildScrollView",
+    key: "live-scroll",
+    flex: 1,
+    children: [{ type: "Column", key: "liveCol", gap: 12, padding: { start: sp(16 + c.insets.left), end: sp(16 + c.insets.right), bottom: sp(16 + c.insets.bottom) }, crossAxisAlignment: "stretch", children: body }]
+  };
+  return shell(ctx, { section, body: scroll, root, inset: true, leading: "nav.inicio" });
 }
 
 // src/paywall.js
@@ -1326,7 +1378,7 @@ var enter = () => {
   } catch {
   }
 };
-var twin3 = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
+var twin4 = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
 var T = {
   title: ["Apoya Animax Latino", "Support Animax Latino"],
   pitch: [
@@ -1344,14 +1396,14 @@ function paywallView(ctx) {
   const tv = ctx && ctx.device === "tv";
   const children = [
     { type: "Image", key: "pwMark", url: wordmark(), aspect: WORDMARK_ASPECT, fit: "contain", h: 64, alt: "Animax Latino", altEn: "Animax Latino" },
-    { type: "Text", key: "pwTitle", style: "h2", bold: true, textAlign: "center", ...twin3(...T.title) },
+    { type: "Text", key: "pwTitle", style: "h2", bold: true, textAlign: "center", ...twin4(...T.title) },
     { type: "Card", key: "pwSupportCard", variant: "outlined", children: [{ type: "Column", key: "pwSupportIn", padding: 16, gap: 12, crossAxisAlignment: "center", children: [
-      { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", ...twin3(...T.support) },
-      { type: "Text", key: "pwPitch", style: "p", textAlign: "center", ...twin3(...T.pitch) },
-      { type: "ElevatedButton", key: "pwKofi", ...twin3(...T.kofi, "labelText"), onPressed: "pwKofi" },
-      { type: "ElevatedButton", key: "pwCafecito", ...twin3(...T.cafecito, "labelText"), onPressed: "pwCafecito" },
+      { type: "Text", key: "pwSupport", style: "h4", bold: true, textAlign: "center", ...twin4(...T.support) },
+      { type: "Text", key: "pwPitch", style: "p", textAlign: "center", ...twin4(...T.pitch) },
+      { type: "ElevatedButton", key: "pwKofi", ...twin4(...T.kofi, "labelText"), onPressed: "pwKofi" },
+      { type: "ElevatedButton", key: "pwCafecito", ...twin4(...T.cafecito, "labelText"), onPressed: "pwCafecito" },
       ...tv ? [
-        { type: "Text", key: "pwScan", style: "caption", color: "muted", textAlign: "center", ...twin3(...T.scan) },
+        { type: "Text", key: "pwScan", style: "caption", color: "muted", textAlign: "center", ...twin4(...T.scan) },
         { type: "Row", key: "pwQrs", mainAxisAlignment: "center", gap: 24, children: [
           { type: "Column", key: "pwQrK", crossAxisAlignment: "center", gap: 4, children: [
             { type: "QrImage", key: "pwQr", value: KOFI, size: 140 },
@@ -1364,8 +1416,8 @@ function paywallView(ctx) {
         ] }
       ] : []
     ] }] },
-    { type: "ElevatedButton", key: "pwEnter", ...twin3(...T.enter, "labelText"), onPressed: "pwEnter" },
-    { type: "Text", key: "pwEnterHint", style: "caption", color: "muted", textAlign: "center", ...twin3(...T.enterHint) }
+    { type: "ElevatedButton", key: "pwEnter", ...twin4(...T.enter, "labelText"), onPressed: "pwEnter" },
+    { type: "Text", key: "pwEnterHint", style: "caption", color: "muted", textAlign: "center", ...twin4(...T.enterHint) }
   ];
   return {
     type: "Scaffold",
@@ -1401,6 +1453,66 @@ async function rankServers(kino2, list, urlOf, groupOf = () => 0) {
   return list.map((x, i) => ({ x, i, g: groupOf(x), s: scores && i < scores.length ? scores[i] : 0 })).filter((o) => offered(urlOf(o.x), scores && o.i < scores.length ? scores[o.i] : null)).sort((a, b) => a.g - b.g || b.s - a.s || a.i - b.i).map((o) => o.x);
 }
 
+// src/live.js
+var ANIMAX = "https://animaxlatino.ai.studio";
+var CH_TTL = 5 * 60 * 1e3;
+var chCache = null;
+var chAt = 0;
+var abs = (u) => /^https?:\/\//.test(u) ? u : ANIMAX + u;
+var hlsMime = (u) => /\.mp4(\?|$)/i.test(u) || /\/api\/stream\?/.test(u) ? "video/mp4" : "application/x-mpegURL";
+var logoUrl = (c) => {
+  const l = String(c.logo || "");
+  if (/^https:\/\//.test(l)) return l;
+  if (l.startsWith("/")) return ANIMAX + l;
+  return void 0;
+};
+var catSlug = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "otros";
+var CAT_ORDER = ["Anime 24/7", "Doramas 24/7", "Caricaturas & Cl\xE1sicos", "Comedia Animada", "Infantil & Juvenil"];
+async function fetchChannels() {
+  if (chCache && Date.now() - chAt < CH_TTL) return chCache;
+  const r = await kino.fetch(ANIMAX + "/api/tv-channels", { headers: { Accept: "application/json", "User-Agent": UA } });
+  if (!r.ok) throw kino.error("unavailable", "tv-channels " + r.status);
+  const d = await r.json();
+  const list = (d.channels || []).filter((c) => c && c.id && c.verified !== false);
+  chCache = list;
+  chAt = Date.now();
+  return list;
+}
+async function liveCategories() {
+  const list = await fetchChannels();
+  const present = [...new Set(list.map((c) => c.category).filter(Boolean))];
+  const ordered = [...CAT_ORDER.filter((c) => present.includes(c)), ...present.filter((c) => !CAT_ORDER.includes(c))];
+  return ordered.map((name) => ({ id: catSlug(name), title: name }));
+}
+async function liveChannels({ categoryId } = {}) {
+  const list = await fetchChannels();
+  const inCat = categoryId ? list.filter((c) => catSlug(c.category) === categoryId) : list;
+  return inCat.map((c, i) => {
+    const logo = logoUrl(c);
+    return { id: c.id, title: String(c.name || c.id).slice(0, 120), ref: "live:" + c.id, number: i + 1, ...logo ? { logo } : {} };
+  });
+}
+async function liveScreenChannels() {
+  const list = await fetchChannels();
+  return list.map((c) => ({ id: c.id, title: String(c.name || c.id).slice(0, 120), category: c.category || "Canales", logo: logoUrl(c), animax: !!c.isAnimaxChannel }));
+}
+async function resolveLive(id) {
+  const list = await fetchChannels();
+  const c = list.find((x) => x.id === id);
+  if (!c) throw kino.error("not_found", "no such channel");
+  if (c.isAnimaxChannel) {
+    const r = await kino.fetch(ANIMAX + "/api/animax-tv/now?channel=" + encodeURIComponent(id), { headers: { Accept: "application/json", "User-Agent": UA } });
+    if (!r.ok) throw kino.error("unavailable", "now " + r.status);
+    const d = await r.json();
+    const url2 = d.streamUrl || Array.isArray(d.fallbackStreams) && d.fallbackStreams[0] && d.fallbackStreams[0].url;
+    if (!url2) throw kino.error("not_found", "no live stream");
+    return { url: abs(url2), mime: hlsMime(url2) };
+  }
+  const url = c.proxyUrl || c.streamUrl;
+  if (!url) throw kino.error("not_found", "no stream");
+  return { url: abs(url), mime: hlsMime(url) };
+}
+
 // src/i18n.js
 var T2 = {
   brWatch: ["Ver ahora", "Watch now"],
@@ -1432,12 +1544,12 @@ function t(kino2, key, vars) {
 }
 
 // src/plugin.js
-var ANIMAX = "https://animaxlatino.ai.studio";
+var ANIMAX2 = "https://animaxlatino.ai.studio";
 var MAX_COPIES = 8;
 var TRY_AT_ONCE = 3;
 var CALL_MS = 16e3;
 async function animaxGet(path) {
-  const r = await kino.fetch(ANIMAX + path, { headers: { Accept: "application/json", "User-Agent": UA } });
+  const r = await kino.fetch(ANIMAX2 + path, { headers: { Accept: "application/json", "User-Agent": UA } });
   if (!r.ok) throw kino.error("unavailable", "animax " + r.status, { userMessage: t(kino, "siteDown") });
   return r.json();
 }
@@ -1542,7 +1654,9 @@ function hostName(link) {
   }
 }
 async function resolve(ref) {
-  const [slug, pick] = String(ref || "").split("|");
+  const r = String(ref || "");
+  if (r.startsWith("live:")) return resolveLive(r.slice(5));
+  const [slug, pick] = r.split("|");
   if (!/^[\w-]{1,160}$/.test(slug)) throw kino.error("not_found");
   let preferred = "";
   try {
@@ -1616,7 +1730,7 @@ function metaTitle(title) {
   return String(title || "").replace(/\s+(?:latino|castellano|subtitulado|japon[eé]s|sub espa[nñ]ol)\s*$/i, "").replace(/\s+\((?:\d{4}|latino|castellano)\)\s*$/i, "").replace(/\s+(?:S\d+|temporada\s*\d+|\d+(?:st|nd|rd|th)\s+season)\s*$/i, "").replace(/\s*[:\-–]?\s*(?:la\s+)?pel[ií]culas?\s*$/i, "").replace(/\s+(?:latino|castellano|subtitulado|japon[eé]s)\s*$/i, "").replace(/[\s,:;\-–]+$/, "").trim();
 }
 var metaType = (title) => /pel[ií]culas?/i.test(String(title || "")) ? "movie" : "series";
-var SECTION_IDS = ["inicio", "series", "peliculas", "generos"];
+var SECTION_IDS = ["inicio", "envivo", "series", "peliculas", "generos"];
 var sectionData = /* @__PURE__ */ new Map();
 var DEFAULT_SECTION = "inicio";
 var sectionOf = (state) => isSection(state && state.section) ? state.section : DEFAULT_SECTION;
@@ -1638,11 +1752,20 @@ async function screen(arg) {
     ...pending ? { every: { ms: 1200, event: "tick" } } : {},
     ...section === DEFAULT_SECTION ? {} : { onBack: "nav." + DEFAULT_SECTION }
   };
+  if (section === "envivo") return liveView(ctx, data, { section, root, failed, state });
   return sectionView(ctx, data, { section, root, failed });
 }
 async function loadSection(section) {
   if (sectionData.has(section)) return true;
   try {
+    if (section === "envivo") {
+      const channels = await liveScreenChannels();
+      if (channels && channels.length) {
+        sectionData.set(section, { channels });
+        return true;
+      }
+      return false;
+    }
     const page = await loadTab(section);
     if (page && page.rows && page.rows.length) {
       sectionData.set(section, page);
@@ -1672,6 +1795,10 @@ async function screenEvent(ev) {
       return screenEvent({ ...e, name: "open" });
     case "close_screen":
       return { go: { close: true } };
+    case "pickLive": {
+      const id = String(e.arg || "");
+      return { state: { section: "envivo", channel: id } };
+    }
     case "open": {
       const section = sectionOf(state);
       return { state: { section, pending: sectionData.has(section) ? [] : [section], failed: null } };
@@ -1705,6 +1832,8 @@ export {
   browse,
   episodes,
   home,
+  liveCategories,
+  liveChannels,
   metaTitle,
   metaType,
   notePlayed,

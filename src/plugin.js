@@ -8,8 +8,10 @@ import { makeRequester, requestPool, UA } from "./util/http.js";
 import { SITE, parseAnime, parsePlayers, seriesOfEpisode } from "./site.js";
 import { navSection, isSection } from "./ui/shell.js";
 import { sectionView, menuView, settingsView } from "./ui/cine.js";
+import { liveView } from "./ui/live.js";
 import { isSupporter, enter, paywallView, KOFI, CAFECITO } from "./paywall.js";
 import { rankServers } from "./rank.js";
+import { liveCategories, liveChannels, liveScreenChannels, resolveLive } from "./live.js";
 import { t } from "./i18n.js";
 
 const ANIMAX = "https://animaxlatino.ai.studio";
@@ -129,8 +131,13 @@ export function serversOf(html, preferred = "") {
 const labelOf = (s) => (s.name + " · " + hostName(s.link)).slice(0, 48);
 function hostName(link) { try { return new URL(link).hostname.replace(/^www\./, ""); } catch (_) { return "servidor"; } }
 
+// Canales en vivo (capacidad "channels"): la pestaña En vivo nativa de Kino.
+export { liveCategories, liveChannels };
+
 export async function resolve(ref) {
-  const [slug, pick] = String(ref || "").split("|");
+  const r = String(ref || "");
+  if (r.startsWith("live:")) return resolveLive(r.slice(5));
+  const [slug, pick] = r.split("|");
   if (!/^[\w-]{1,160}$/.test(slug)) throw kino.error("not_found");
   let preferred = "";
   try { preferred = String(kino.config.get("server") || ""); } catch (_) { /* usual order */ }
@@ -206,7 +213,7 @@ export const metaType = (title) => (/pel[ií]culas?/i.test(String(title || "")) 
 // A pure view from state + an in-memory cache of each section's rows; a timer (tick) loads the active
 // section the first time it is shown, one section per plugin call (no prefetch).
 
-const SECTION_IDS = ["inicio", "series", "peliculas", "generos"];
+const SECTION_IDS = ["inicio", "envivo", "series", "peliculas", "generos"];
 const sectionData = new Map(); // section -> { rows }
 const DEFAULT_SECTION = "inicio";
 
@@ -230,12 +237,18 @@ export async function screen(arg) {
     ...(pending ? { every: { ms: 1200, event: "tick" } } : {}),
     ...(section === DEFAULT_SECTION ? {} : { onBack: "nav." + DEFAULT_SECTION }),
   };
+  if (section === "envivo") return liveView(ctx, data, { section, root, failed, state });
   return sectionView(ctx, data, { section, root, failed });
 }
 
 async function loadSection(section) {
   if (sectionData.has(section)) return true;
   try {
+    if (section === "envivo") {
+      const channels = await liveScreenChannels();
+      if (channels && channels.length) { sectionData.set(section, { channels }); return true; }
+      return false;
+    }
     const page = await loadTab(section);
     if (page && page.rows && page.rows.length) { sectionData.set(section, page); return true; }
     return false;
@@ -261,6 +274,10 @@ export async function screenEvent(ev) {
       return screenEvent({ ...e, name: "open" });
     case "close_screen":
       return { go: { close: true } };
+    case "pickLive": { // cambiar de canal: el re-render le da al nodo `video` un source nuevo
+      const id = String(e.arg || "");
+      return { state: { section: "envivo", channel: id } };
+    }
     case "open": {
       const section = sectionOf(state);
       return { state: { section, pending: sectionData.has(section) ? [] : [section], failed: null } };
