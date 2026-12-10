@@ -159,7 +159,7 @@ __export(streamwish_exports, {
 var kino_plugin_default = {
   id: "animaxlatino",
   name: "Animax Latino",
-  version: "1.5.1",
+  version: "1.5.2",
   apiVersion: 20,
   entry: "plugin.js",
   icon: "icon.png",
@@ -329,7 +329,7 @@ var kino_plugin_default = {
   discoverable: true,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "f224e3e624dcf2cc8d450d4dea5aaa99c582ffc42232b024324dc1755db75828a1bb4ed897845469f30f2ed2a18c7e0b44236ad39e1db608fb38fb5e47838400"
+    value: "92a544eca34d6f3bedc1990257a6ce6968e16ff2b28c2a6b5920206a2dbebbe26aec83ad481326c56af4dc02ac8111da4a56b473f5bcfc75e26c37dbd5961402"
   },
   screen: {
     label: "Animax Latino",
@@ -360,7 +360,8 @@ var kino_plugin_default = {
   ],
   liveStreamHosts: "any",
   enhancements: {
-    "36": {}
+    "36": {},
+    "37": {}
   }
 };
 
@@ -1511,7 +1512,7 @@ async function resolveLive(id) {
     if (!url2) throw kino.error("not_found", "no live stream");
     const out = { url: abs(url2), mime: hlsMime(url2) };
     const off = Number(d.startOffsetSeconds);
-    if (typeof kino.pluginApiVersion === "number" && kino.pluginApiVersion >= 36 && Number.isFinite(off) && off > 0) {
+    if (typeof kino.pluginApiVersion === "number" && kino.pluginApiVersion >= 37 && Number.isFinite(off) && off > 0) {
       out.startAtMs = Math.min(864e5, Math.round(off * 1e3));
     }
     return out;

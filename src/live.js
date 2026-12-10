@@ -73,7 +73,7 @@ export async function resolveLive(id) {
     // Sincronía por reloj: el episodio es un VOD; arranca donde va el reloj del servidor. Solo en un Kino
     // con el campo (apiVersion efectivo 36); Kino re-resuelve en cada corte, así que se re-sincroniza solo.
     const off = Number(d.startOffsetSeconds);
-    if (typeof kino.pluginApiVersion === "number" && kino.pluginApiVersion >= 36 && Number.isFinite(off) && off > 0) {
+    if (typeof kino.pluginApiVersion === "number" && kino.pluginApiVersion >= 37 && Number.isFinite(off) && off > 0) {
       out.startAtMs = Math.min(86400000, Math.round(off * 1000));
     }
     return out;
