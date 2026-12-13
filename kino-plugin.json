@@ -1,8 +1,8 @@
 {
   "id": "animaxlatino",
   "name": "Animax Latino",
-  "version": "1.5.3",
-  "apiVersion": 20,
+  "version": "1.5.4",
+  "apiVersion": 31,
   "entry": "plugin.js",
   "icon": "icon.png",
   "description": "Anime en español latino desde Animax Latino: series, películas y últimos episodios. Catálogo propio con géneros, buscador y pantalla dedicada.",
@@ -204,5 +204,8 @@
   "enhancements": {
     "36": {},
     "37": {}
-  }
+  },
+  "bundles": [
+    "xuper-plugin/kino-plugin-kino-resolver"
+  ]
 }
