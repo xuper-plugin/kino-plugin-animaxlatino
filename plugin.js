@@ -159,8 +159,8 @@ __export(streamwish_exports, {
 var kino_plugin_default = {
   id: "animaxlatino",
   name: "Animax Latino",
-  version: "1.5.2",
-  apiVersion: 20,
+  version: "1.5.5",
+  apiVersion: 31,
   entry: "plugin.js",
   icon: "icon.png",
   description: "Anime en espa\xF1ol latino desde Animax Latino: series, pel\xEDculas y \xFAltimos episodios. Cat\xE1logo propio con g\xE9neros, buscador y pantalla dedicada.",
@@ -329,7 +329,7 @@ var kino_plugin_default = {
   discoverable: true,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "ee211c924ea4572dc21bc2bf261c6d999cd045bb99852f3f43067807e3faf3c70551d69905ede8041e74676392748384b09b001782dfd22737939ac782e95107"
+    value: "b29fe54d4d68b36275c6ade400b2c29dfc2a44f151929bcd836e1a6cbdf7b5b3159204545d33396d3832a6d44f78207682d6216946849f9cf38cdb889edbbd03"
   },
   screen: {
     label: "Animax Latino",
@@ -362,7 +362,10 @@ var kino_plugin_default = {
   enhancements: {
     "36": {},
     "37": {}
-  }
+  },
+  bundles: [
+    "xuper-plugin/kino-plugin-kino-resolver"
+  ]
 };
 
 // src/util/hosts.js
@@ -1462,6 +1465,9 @@ var ANIMAX = "https://animaxlatino.ai.studio";
 var CH_TTL = 5 * 60 * 1e3;
 var chCache = null;
 var chAt = 0;
+var DEAD_TTL = 30 * 60 * 1e3;
+var deadUntil = /* @__PURE__ */ new Map();
+var isDead = (id) => (deadUntil.get(id) || 0) > Date.now();
 var abs = (u) => /^https?:\/\//.test(u) ? u : ANIMAX + u;
 var hlsMime = (u) => /\.mp4(\?|$)/i.test(u) || /\/api\/stream\?/.test(u) ? "video/mp4" : "application/x-mpegURL";
 var logoUrl = (c) => {
@@ -1472,15 +1478,24 @@ var logoUrl = (c) => {
 };
 var catSlug = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "otros";
 var CAT_ORDER = ["Anime 24/7", "Doramas 24/7", "Caricaturas & Cl\xE1sicos", "Comedia Animada", "Infantil & Juvenil"];
-async function fetchChannels() {
-  if (chCache && Date.now() - chAt < CH_TTL) return chCache;
-  const r = await kino.fetch(ANIMAX + "/api/tv-channels", { headers: { Accept: "application/json", "User-Agent": UA } });
-  if (!r.ok) throw kino.error("unavailable", "tv-channels " + r.status);
-  const d = await r.json();
-  const list = (d.channels || []).filter((c) => c && c.id && c.verified !== false);
-  chCache = list;
-  chAt = Date.now();
-  return list;
+async function fetchChannels({ stale = false } = {}) {
+  if (!chCache || !stale && Date.now() - chAt >= CH_TTL) {
+    const r = await kino.fetch(ANIMAX + "/api/tv-channels", { headers: { Accept: "application/json", "User-Agent": UA } });
+    if (!r.ok) throw kino.error("unavailable", "tv-channels " + r.status);
+    const d = await r.json();
+    chCache = (d.channels || []).filter((c) => c && c.id && c.verified !== false);
+    chAt = Date.now();
+  }
+  return chCache.filter((c) => !isDead(c.id));
+}
+async function proxyState(url) {
+  try {
+    const r = await makeRequester(kino, { budget: 2, maxMs: 6e3 })(url);
+    if (r.status === 404 || r.status === 410) return "gone";
+    return r.ok && String(await r.text()).includes("#EXTM3U") ? "ok" : "bad";
+  } catch (_) {
+    return "bad";
+  }
 }
 async function liveCategories() {
   const list = await fetchChannels();
@@ -1501,25 +1516,34 @@ async function liveScreenChannels() {
   return list.map((c) => ({ id: c.id, title: String(c.name || c.id).slice(0, 120), category: c.category || "Canales", logo: logoUrl(c), animax: !!c.isAnimaxChannel }));
 }
 async function resolveLive(id) {
-  const list = await fetchChannels();
+  const list = await fetchChannels({ stale: true });
   const c = list.find((x) => x.id === id);
   if (!c) throw kino.error("not_found", "no such channel");
   if (c.isAnimaxChannel) {
     const r = await kino.fetch(ANIMAX + "/api/animax-tv/now?channel=" + encodeURIComponent(id), { headers: { Accept: "application/json", "User-Agent": UA } });
     if (!r.ok) throw kino.error("unavailable", "now " + r.status);
     const d = await r.json();
-    const url2 = d.streamUrl || Array.isArray(d.fallbackStreams) && d.fallbackStreams[0] && d.fallbackStreams[0].url;
-    if (!url2) throw kino.error("not_found", "no live stream");
-    const out = { url: abs(url2), mime: hlsMime(url2) };
+    const url = d.streamUrl || Array.isArray(d.fallbackStreams) && d.fallbackStreams[0] && d.fallbackStreams[0].url;
+    if (!url) throw kino.error("not_found", "no live stream");
+    const out = { url: abs(url), mime: hlsMime(url) };
     const off = Number(d.startOffsetSeconds);
     if (typeof kino.pluginApiVersion === "number" && kino.pluginApiVersion >= 37 && Number.isFinite(off) && off > 0) {
       out.startAtMs = Math.min(864e5, Math.round(off * 1e3));
     }
     return out;
   }
-  const url = c.proxyUrl || c.streamUrl;
-  if (!url) throw kino.error("not_found", "no stream");
-  return { url: abs(url), mime: hlsMime(url) };
+  const proxied = c.proxyUrl && abs(c.proxyUrl);
+  const direct = c.streamUrl && abs(c.streamUrl);
+  if (!proxied && !direct) throw kino.error("not_found", "no stream");
+  const pick = (u) => ({ url: u, mime: hlsMime(u) });
+  if (!proxied || hlsMime(proxied) === "video/mp4") return pick(proxied || direct);
+  const st = await proxyState(proxied);
+  if (st === "ok") return pick(proxied);
+  if (st === "gone") {
+    deadUntil.set(id, Date.now() + DEAD_TTL);
+    throw kino.error("not_found", "channel is down");
+  }
+  return pick(direct || proxied);
 }
 
 // src/i18n.js
