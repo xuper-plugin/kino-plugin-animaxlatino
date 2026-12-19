@@ -13,6 +13,7 @@ import { isSupporter, enter, paywallView, KOFI, CAFECITO } from "./paywall.js";
 import { rankServers } from "./rank.js";
 import { liveCategories, liveChannels, liveScreenChannels, resolveLive } from "./live.js";
 import { t } from "./i18n.js";
+import { tgOpen, tgPlainHome, tgDecorate, tgHandle } from "./telegram.js";
 
 const ANIMAX = "https://animaxlatino.ai.studio";
 const MAX_COPIES = 8;
@@ -238,7 +239,9 @@ export async function screen(arg) {
     ...(section === DEFAULT_SECTION ? {} : { onBack: "nav." + DEFAULT_SECTION }),
   };
   if (section === "envivo") return liveView(ctx, data, { section, root, failed, state });
-  return sectionView(ctx, data, { section, root, failed });
+  const drawn = sectionView(ctx, data, { section, root, failed });
+  // Telegram (owner's switch, src/telegram.js): floating button and welcome pop-up on the home section only
+  return section === DEFAULT_SECTION ? tgDecorate(drawn, ctx) : drawn;
 }
 
 async function loadSection(section) {
@@ -271,7 +274,9 @@ export async function screenEvent(ev) {
       return { go: { url: { href: name === "pwKofi" ? KOFI : CAFECITO, title: "Animax Latino" } } };
     case "pwEnter": // sin pago: la bienvenida es solo una invitación
       if (!isSupporter()) enter();
-      return screenEvent({ ...e, name: "open" });
+      return screenEvent({ ...e, name: "open", tgAfterPaywall: true }); // the Telegram welcome waits for a later opening
+    case "tgJoin": // the Telegram welcome's picture or Join
+      return tgHandle(e);
     case "close_screen":
       return { go: { close: true } };
     case "pickLive": { // cambiar de canal: el re-render le da al nodo `video` un source nuevo
@@ -280,7 +285,10 @@ export async function screenEvent(ev) {
     }
     case "open": {
       const section = sectionOf(state);
-      return { state: { section, pending: sectionData.has(section) ? [] : [section], failed: null } };
+      const opened = { state: { section, pending: sectionData.has(section) ? [] : [section], failed: null } };
+      // no switch read behind the paywall; the welcome only over the drawn home, on a plain opening, never in the one that passed the paywall
+      if (!isSupporter()) return opened;
+      return tgOpen(opened, e, { id: "animaxlatino", allowWelcome: section === DEFAULT_SECTION && !e.tgAfterPaywall && tgPlainHome(e) });
     }
     case "tick": {
       const pending = Array.isArray(state.pending) ? state.pending : [];

@@ -1,7 +1,7 @@
 {
   "id": "animaxlatino",
   "name": "Animax Latino",
-  "version": "1.5.5",
+  "version": "1.6.0",
   "apiVersion": 31,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -108,7 +108,8 @@
     "voe.sx",
     "*.voe.sx",
     "wishembed.pro",
-    "*.wishembed.pro"
+    "*.wishembed.pro",
+    "raw.githubusercontent.com"
   ],
   "streamHosts": "any",
   "capabilities": [
@@ -171,7 +172,7 @@
   "discoverable": true,
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "6d95359b95f8e1bb675f4f1ddd2acc141325f351388c0e027f6ccb2236552776f6cc8d0a96684ba55e077b4489f6b737b47010eb009d41db1474d9d2c2cdef0d"
+    "value": "5091a343ca5c5f22c5e2790c5dfc0cb70be3a17efc6db02735e7fbac474bafb28dffd154576dec8e2f50a4d97256113ae4a5da0047f21c8d8775fd0b416ff409"
   },
   "screen": {
     "label": "Animax Latino",
