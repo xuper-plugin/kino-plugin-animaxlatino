@@ -288,7 +288,7 @@ export async function screenEvent(ev) {
       const opened = { state: { section, pending: sectionData.has(section) ? [] : [section], failed: null } };
       // no switch read behind the paywall; the welcome only over the drawn home, on a plain opening, never in the one that passed the paywall
       if (!isSupporter()) return opened;
-      return tgOpen(opened, e, { id: "animaxlatino", allowWelcome: section === DEFAULT_SECTION && !e.tgAfterPaywall && tgPlainHome(e) });
+      return tgOpen(opened, e, { id: "animaxlatino", allowWelcome: !e.tgAfterPaywall && tgPlainHome(e) });
     }
     case "tick": {
       const pending = Array.isArray(state.pending) ? state.pending : [];
