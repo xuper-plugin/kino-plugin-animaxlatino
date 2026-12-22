@@ -159,7 +159,7 @@ __export(streamwish_exports, {
 var kino_plugin_default = {
   id: "animaxlatino",
   name: "Animax Latino",
-  version: "1.6.0",
+  version: "1.6.1",
   apiVersion: 31,
   entry: "plugin.js",
   icon: "icon.png",
@@ -330,7 +330,7 @@ var kino_plugin_default = {
   discoverable: true,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "60e4f8ba56516d7477f3e15201f42377f61dcece0656cf3d6e9fb94d319d4ae42541befea63fd3176de8a9b10aa202896cfd7da7695fbb232f182bf4d973380c"
+    value: "8e843e288a02c33ce866c43c3ee186261d168530edfe6398876f59fe24a589c12b7ac1f96c1da47acc555a8a6a1fd6f1960d720f7422e48da25152de4148b408"
   },
   screen: {
     label: "Animax Latino",
@@ -1429,13 +1429,15 @@ function paywallView(ctx) {
   ];
   return {
     type: "Scaffold",
-    appBar: {
+    // TV: no app bar of the plugin's (Kino's own bar, with its close, is shown instead). Kino < 1.1.2 drops the D-pad focus
+    // when the enter button turns busy and it lands on the screen's first stop: with the plugin's X there a second OK closed it.
+    ...tv ? {} : { appBar: {
       type: "AppBar",
       title: "Animax Latino",
       mergeWithKinoBar: true,
       dense: true,
       leading: { type: "IconButton", icon: "close", onPressed: "close_screen", labelText: "Cerrar", labelTextEn: "Close" }
-    },
+    } },
     body: { type: "SingleChildScrollView", key: "paywall", children: [{ type: "Column", key: "pwCol", crossAxisAlignment: "center", padding: 24, gap: 16, children }] }
   };
 }
