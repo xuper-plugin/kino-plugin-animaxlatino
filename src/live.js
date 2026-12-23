@@ -3,8 +3,7 @@
 //    le pone las cabeceras que el CDN pide. Sus segmentos viven en el CDN -> el manifiesto necesita
 //    "liveStreamHosts": "any".
 //  - Animax 24/7 (isAnimaxChannel): un episodio del catálogo programado por reloj; su stream actual sale
-//    de /api/animax-tv/now, ya proxied en el sitio. (v1: arranca el episodio desde el inicio, sin
-//    sincronizar al reloj del servidor; la sincronía fina es un paso futuro con clockLive.)
+//    de /api/animax-tv/now, ya proxied en el sitio, y arranca donde va el reloj del servidor (startAtMs).
 import { makeRequester, UA } from "./util/http.js";
 
 const ANIMAX = "https://animaxlatino.ai.studio";
@@ -83,6 +82,29 @@ export async function liveScreenChannels() {
   return list.map((c) => ({ id: c.id, title: String(c.name || c.id).slice(0, 120), category: c.category || "Canales", logo: logoUrl(c), animax: !!c.isAnimaxChannel }));
 }
 
+/** La programación de los canales Animax: Map(id -> [{ start, end, title }]). Sin respuesta, un Map vacío: es solo informativa. */
+export async function fetchGuide() {
+  try {
+    const r = await kino.fetch(ANIMAX + "/api/animax-tv/schedule?all=1&hours=6", { headers: { Accept: "application/json", "User-Agent": UA } });
+    const d = r.ok ? await r.json() : {};
+    const skew = (Number(d.serverTimeMs) || Date.now()) - Date.now(); // el aparato puede tener mal la hora
+    return new Map((d.schedules || []).map((s) => [s.channelId, (s.items || []).map((i) => ({ start: i.startsAtMs - skew, end: i.endsAtMs - skew, title: String(i.itemTitle || i.showTitle || "").slice(0, 120) }))]));
+  } catch (_) { return new Map(); }
+}
+
+/**
+ * Sincronía por reloj: el episodio es un VOD; arranca donde va el reloj del servidor. Solo en un Kino con el campo
+ * (apiVersion efectivo 37); Kino re-resuelve en cada corte, así que se re-sincroniza solo.
+ */
+function animaxStream(url, offsetSeconds) {
+  const out = { url: abs(url), mime: hlsMime(url) };
+  const ms = Math.min(86400000, Math.round(Number(offsetSeconds) * 1000));
+  if (typeof kino.pluginApiVersion === "number" && kino.pluginApiVersion >= 37 && ms > 0) out.startAtMs = ms;
+  return out;
+}
+
+const END_MARGIN_MS = 15000; // con menos que esto por delante se pasa ya al programa siguiente
+
 /** Resuelve el stream de un canal (ref "live:<id>"): externo por el proxy del sitio, Animax por /now. */
 export async function resolveLive(id) {
   const list = await fetchChannels({ stale: true });
@@ -92,16 +114,10 @@ export async function resolveLive(id) {
     const r = await kino.fetch(ANIMAX + "/api/animax-tv/now?channel=" + encodeURIComponent(id), { headers: { Accept: "application/json", "User-Agent": UA } });
     if (!r.ok) throw kino.error("unavailable", "now " + r.status);
     const d = await r.json();
+    if (d.nextPlaybackStreamUrl && d.endsAtMs - d.serverTimeMs < END_MARGIN_MS) return animaxStream(d.nextPlaybackStreamUrl, d.nextPlaybackStartOffsetSeconds);
     const url = d.streamUrl || (Array.isArray(d.fallbackStreams) && d.fallbackStreams[0] && d.fallbackStreams[0].url);
     if (!url) throw kino.error("not_found", "no live stream");
-    const out = { url: abs(url), mime: hlsMime(url) };
-    // Sincronía por reloj: el episodio es un VOD; arranca donde va el reloj del servidor. Solo en un Kino
-    // con el campo (apiVersion efectivo 36); Kino re-resuelve en cada corte, así que se re-sincroniza solo.
-    const off = Number(d.startOffsetSeconds);
-    if (typeof kino.pluginApiVersion === "number" && kino.pluginApiVersion >= 37 && Number.isFinite(off) && off > 0) {
-      out.startAtMs = Math.min(86400000, Math.round(off * 1000));
-    }
-    return out;
+    return animaxStream(url, d.startOffsetSeconds);
   }
   const proxied = c.proxyUrl && abs(c.proxyUrl);
   const direct = c.streamUrl && abs(c.streamUrl);

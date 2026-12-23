@@ -159,7 +159,7 @@ __export(streamwish_exports, {
 var kino_plugin_default = {
   id: "animaxlatino",
   name: "Animax Latino",
-  version: "1.6.1",
+  version: "1.7.0",
   apiVersion: 31,
   entry: "plugin.js",
   icon: "icon.png",
@@ -330,7 +330,7 @@ var kino_plugin_default = {
   discoverable: true,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "8e843e288a02c33ce866c43c3ee186261d168530edfe6398876f59fe24a589c12b7ac1f96c1da47acc555a8a6a1fd6f1960d720f7422e48da25152de4148b408"
+    value: "ecfd9d9ddd729043cad3ee51d71b9e2d99524c6b42e15a023e6609d3657246391484a82fd6d3ce2541ee1aca049040be84b20afd5736f80f4e5f17453f3c0703"
   },
   screen: {
     label: "Animax Latino",
@@ -1305,7 +1305,7 @@ function menuView(ctx) {
     leading: "nav.inicio"
   });
 }
-var iconOf = (id) => ({ inicio: "home", envivo: "live_tv", series: "video_library", peliculas: "movie", generos: "category" })[id] || "chevron_right";
+var iconOf = (id) => ({ inicio: "home", envivo: "tv", series: "video_library", peliculas: "movie", generos: "category" })[id] || "chevron_right";
 function supportNode(device) {
   if (device === "tv") return { type: "QrImage", key: "donate", value: SUPPORT_URL, size: "large", labelText: "Ap\xF3yanos", labelTextEn: "Support us" };
   return { type: "ElevatedButton", key: "donate", icon: "heart", labelText: "Ap\xF3yanos", labelTextEn: "Support us", onPressed: { go: { url: { href: SUPPORT_URL } } } };
@@ -1321,20 +1321,33 @@ function settingsView(ctx) {
 // src/ui/live.js
 var twin3 = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
 var hasVideoNode = () => !!(typeof kino !== "undefined" && kino.screen && Array.isArray(kino.screen.widgets) && kino.screen.widgets.includes("video"));
-function tile(ch, current, hasVideo) {
+var inlineSyncs = () => !!(typeof kino !== "undefined" && kino.screen && kino.screen.videoStartAtMs === true);
+var playGo = (ch) => ({ go: { play: { ref: "live:" + ch.id, kind: "live", title: ch.title } } });
+var nowOf = (guide, id) => {
+  const t2 = Date.now();
+  return (guide && guide.get(id) || []).find((p) => p.start <= t2 && t2 < p.end);
+};
+var onAirCard = (ch, now) => ({ type: "Card", key: "liveCard", variant: "outlined", children: [{ type: "Column", key: "liveCardIn", padding: 16, gap: 12, crossAxisAlignment: "stretch", children: [
+  ...ch.logo ? [{ type: "Image", key: "liveCardLogo", url: ch.logo, fit: "contain", h: 80, alt: ch.title, altEn: ch.title }] : [],
+  ...now ? [{ type: "Text", key: "liveCardNow", style: "p", textAlign: "center", maxLines: 2, text: "Ahora: " + now.title, textEn: "Now: " + now.title }] : [],
+  { type: "ElevatedButton", key: "liveCardGo", icon: "play", ...twin3("Ver en vivo", "Watch live", "labelText"), onPressed: playGo(ch) }
+] }] });
+function tile(ch, current, inline, now) {
   const playing = ch.id === current;
-  const onTap = hasVideo ? { event: "pickLive", arg: ch.id } : { go: { play: { ref: "live:" + ch.id, kind: "live", title: ch.title } } };
-  const leading = ch.logo ? { type: "CircleAvatar", key: "av-" + ch.id, image: ch.logo } : { type: "Icon", key: "av-" + ch.id, name: "live_tv" };
+  const onTap = inline ? { event: "pickLive", arg: ch.id } : playGo(ch);
+  const leading = ch.logo ? { type: "CircleAvatar", key: "av-" + ch.id, image: ch.logo } : { type: "Icon", key: "av-" + ch.id, name: "tv" };
   return {
     type: "ListTile",
     key: "lc-" + ch.id,
     leading,
     title: ch.title,
     titleEn: ch.title,
-    ...playing ? { ...twin3("Reproduciendo", "Playing", "subtitle"), selected: true } : {},
+    ...now ? { subtitle: now.title, subtitleEn: now.title } : playing && inline ? twin3("Reproduciendo", "Playing", "subtitle") : {},
+    ...playing ? { selected: true } : {},
     onTap
   };
 }
+var PAGE = 100;
 var liveSkeleton = () => ({ type: "Column", key: "liveSkel", gap: 12, children: [
   { type: "Skeleton", key: "liveSkelV", shape: "block", height: 200 },
   ...[1, 2, 3, 4].map((i) => ({ type: "Skeleton", key: "liveSkelR" + i, shape: "line", width: 240 }))
@@ -1350,16 +1363,27 @@ function liveView(ctx, data, { section = "envivo", root = {}, failed = false, st
   } else {
     const current = channels.some((x) => x.id === state.channel) ? state.channel : channels[0].id;
     const cur = channels.find((x) => x.id === current);
-    if (hasVideo) body.push({ type: "video", key: "liveVideo", source: { channel: current }, aspect: "16:9" });
+    const canInline = (ch) => hasVideo && (!ch.animax || inlineSyncs());
+    if (cur.animax && !canInline(cur)) body.push(onAirCard(cur, nowOf(data.guide, cur.id)));
+    else if (hasVideo) body.push({ type: "video", key: "liveVideo", source: { channel: current }, aspect: "16:9" });
     if (cur) body.push({ type: "Row", key: "liveNow", gap: 8, crossAxisAlignment: "center", children: [
       { type: "Badge", key: "liveTag", text: "EN VIVO", textEn: "LIVE", color: "error" },
       { type: "Text", key: "liveTitle", style: "h4", bold: true, maxLines: 1, text: cur.title, textEn: cur.title }
     ] });
     const cats = [...new Set(channels.map((x) => x.category))];
-    cats.forEach((cat, ci) => {
-      body.push({ type: "Text", key: "cat-" + ci, style: "label", color: "muted", bold: true, text: cat, textEn: cat });
-      channels.filter((x) => x.category === cat).forEach((ch) => body.push(tile(ch, current, hasVideo)));
-    });
+    const cat = cats.includes(state.liveCat) ? state.liveCat : cur.category;
+    const inCat = channels.filter((x) => x.category === cat);
+    const pages = Math.ceil(inCat.length / PAGE), page = Math.min(Math.max(0, Number(state.livePage) || 0), pages - 1);
+    const turn = (key, es, en, to) => ({ type: "TextButton", key, ...twin3(es, en, "labelText"), onPressed: { event: "livePage", arg: String(to) } });
+    body.push({ type: "SingleChildScrollView", key: "liveCatsS", direction: "horizontal", children: [
+      { type: "Chips", key: "liveCats", value: cat, onChanged: "liveCat", options: cats.map((x) => ({ value: x, label: x })) }
+    ] });
+    inCat.slice(page * PAGE, (page + 1) * PAGE).forEach((ch) => body.push(tile(ch, current, canInline(ch), ch.animax && nowOf(data.guide, ch.id))));
+    if (pages > 1) body.push({ type: "Row", key: "livePager", gap: 12, mainAxisAlignment: "center", crossAxisAlignment: "center", children: [
+      ...page > 0 ? [turn("livePrev", "Anterior", "Previous", page - 1)] : [],
+      { type: "Text", key: "livePageT", style: "caption", color: "muted", ...twin3(`P\xE1gina ${page + 1} de ${pages}`, `Page ${page + 1} of ${pages}`) },
+      ...page + 1 < pages ? [turn("liveNext", "Siguiente", "Next", page + 1)] : []
+    ] });
   }
   const scroll = {
     type: "SingleChildScrollView",
@@ -1518,6 +1542,23 @@ async function liveScreenChannels() {
   const list = await fetchChannels();
   return list.map((c) => ({ id: c.id, title: String(c.name || c.id).slice(0, 120), category: c.category || "Canales", logo: logoUrl(c), animax: !!c.isAnimaxChannel }));
 }
+async function fetchGuide() {
+  try {
+    const r = await kino.fetch(ANIMAX + "/api/animax-tv/schedule?all=1&hours=6", { headers: { Accept: "application/json", "User-Agent": UA } });
+    const d = r.ok ? await r.json() : {};
+    const skew = (Number(d.serverTimeMs) || Date.now()) - Date.now();
+    return new Map((d.schedules || []).map((s) => [s.channelId, (s.items || []).map((i) => ({ start: i.startsAtMs - skew, end: i.endsAtMs - skew, title: String(i.itemTitle || i.showTitle || "").slice(0, 120) }))]));
+  } catch (_) {
+    return /* @__PURE__ */ new Map();
+  }
+}
+function animaxStream(url, offsetSeconds) {
+  const out = { url: abs(url), mime: hlsMime(url) };
+  const ms = Math.min(864e5, Math.round(Number(offsetSeconds) * 1e3));
+  if (typeof kino.pluginApiVersion === "number" && kino.pluginApiVersion >= 37 && ms > 0) out.startAtMs = ms;
+  return out;
+}
+var END_MARGIN_MS = 15e3;
 async function resolveLive(id) {
   const list = await fetchChannels({ stale: true });
   const c = list.find((x) => x.id === id);
@@ -1526,14 +1567,10 @@ async function resolveLive(id) {
     const r = await kino.fetch(ANIMAX + "/api/animax-tv/now?channel=" + encodeURIComponent(id), { headers: { Accept: "application/json", "User-Agent": UA } });
     if (!r.ok) throw kino.error("unavailable", "now " + r.status);
     const d = await r.json();
+    if (d.nextPlaybackStreamUrl && d.endsAtMs - d.serverTimeMs < END_MARGIN_MS) return animaxStream(d.nextPlaybackStreamUrl, d.nextPlaybackStartOffsetSeconds);
     const url = d.streamUrl || Array.isArray(d.fallbackStreams) && d.fallbackStreams[0] && d.fallbackStreams[0].url;
     if (!url) throw kino.error("not_found", "no live stream");
-    const out = { url: abs(url), mime: hlsMime(url) };
-    const off = Number(d.startOffsetSeconds);
-    if (typeof kino.pluginApiVersion === "number" && kino.pluginApiVersion >= 37 && Number.isFinite(off) && off > 0) {
-      out.startAtMs = Math.min(864e5, Math.round(off * 1e3));
-    }
-    return out;
+    return animaxStream(url, d.startOffsetSeconds);
   }
   const proxied = c.proxyUrl && abs(c.proxyUrl);
   const direct = c.streamUrl && abs(c.streamUrl);
@@ -1783,7 +1820,7 @@ async function animaxGet(path) {
   return r.json();
 }
 function animaxCard(a) {
-  const movie = /pel[íi]cula/i.test(a.format || "");
+  const movie = /pel[íi]cula/i.test(a.format || "") && !(Number(a.episodeCount) > 1);
   const c = { id: a.slug, ref: a.slug, title: String(a.title || "").slice(0, 120), kind: movie ? "movie" : "series" };
   if (a.poster) c.poster = a.poster;
   if (a.year) c.year = a.year;
@@ -1882,6 +1919,16 @@ function hostName(link) {
     return "servidor";
   }
 }
+async function videoPage(slug) {
+  try {
+    return await pageText2(SITE + "/ver/" + slug);
+  } catch (e) {
+    if (/-(?:episodio|capitulo)-\d/.test(slug)) throw e;
+    const info = parseAnime(await pageText2(SITE + "/anime/" + slug));
+    if (!info || !info.episodes.length) throw e;
+    return pageText2(SITE + "/ver/" + info.episodes.reduce((a, b) => b.number < a.number ? b : a).ref);
+  }
+}
 async function resolve(ref) {
   const r = String(ref || "");
   if (r.startsWith("live:")) return resolveLive(r.slice(5));
@@ -1892,7 +1939,7 @@ async function resolve(ref) {
     preferred = String(kino.config.get("server") || "");
   } catch (_) {
   }
-  const base = serversOf(await pageText2(SITE + "/ver/" + slug), preferred === "auto" ? "" : preferred);
+  const base = serversOf(await videoPage(slug), preferred === "auto" ? "" : preferred);
   let servers = base;
   try {
     servers = await rankServers(kino, base, (s) => s.link);
@@ -1962,6 +2009,7 @@ var metaType = (title) => /pel[ií]culas?/i.test(String(title || "")) ? "movie" 
 var SECTION_IDS = ["inicio", "envivo", "series", "peliculas", "generos"];
 var sectionData = /* @__PURE__ */ new Map();
 var DEFAULT_SECTION = "inicio";
+var GUIDE_MS = 6e5;
 var sectionOf = (state) => isSection(state && state.section) ? state.section : DEFAULT_SECTION;
 var notePlayed = () => {
 };
@@ -1978,7 +2026,7 @@ async function screen(arg) {
   const pending = Array.isArray(state.pending) && state.pending.length > 0 && !data;
   const failed = !!(state.failed && state.failed[section]) && !data;
   const root = {
-    ...pending ? { every: { ms: 1200, event: "tick" } } : {},
+    ...pending ? { every: { ms: 1200, event: "tick" } } : section === "envivo" && data ? { every: { ms: 6e4, event: "guideTick" } } : {},
     ...section === DEFAULT_SECTION ? {} : { onBack: "nav." + DEFAULT_SECTION }
   };
   if (section === "envivo") return liveView(ctx, data, { section, root, failed, state });
@@ -1989,9 +2037,9 @@ async function loadSection(section) {
   if (sectionData.has(section)) return true;
   try {
     if (section === "envivo") {
-      const channels = await liveScreenChannels();
+      const [channels, guide] = await Promise.all([liveScreenChannels(), fetchGuide()]);
       if (channels && channels.length) {
-        sectionData.set(section, { channels });
+        sectionData.set(section, { channels, guide, guideAt: Date.now() });
         return true;
       }
       return false;
@@ -2030,6 +2078,22 @@ async function screenEvent(ev) {
     case "pickLive": {
       const id = String(e.arg || "");
       return { state: { section: "envivo", channel: id } };
+    }
+    case "liveCat": {
+      const v = e.value != null ? e.value : e.arg;
+      const cat = Array.isArray(v) ? v[0] : v;
+      return cat ? { state: { liveCat: String(cat), livePage: 0 } } : null;
+    }
+    case "livePage":
+      return { state: { livePage: Number(e.arg) || 0 } };
+    case "guideTick": {
+      const live = sectionData.get("envivo");
+      if (live && Date.now() - live.guideAt > GUIDE_MS) {
+        const guide = await fetchGuide();
+        live.guideAt = Date.now();
+        if (guide.size) live.guide = guide;
+      }
+      return { state: { guideTick: Date.now() } };
     }
     case "open": {
       const section = sectionOf(state);

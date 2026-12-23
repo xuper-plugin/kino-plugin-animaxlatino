@@ -11,7 +11,7 @@ import { sectionView, menuView, settingsView } from "./ui/cine.js";
 import { liveView } from "./ui/live.js";
 import { isSupporter, enter, paywallView, KOFI, CAFECITO } from "./paywall.js";
 import { rankServers } from "./rank.js";
-import { liveCategories, liveChannels, liveScreenChannels, resolveLive } from "./live.js";
+import { liveCategories, liveChannels, liveScreenChannels, fetchGuide, resolveLive } from "./live.js";
 import { t } from "./i18n.js";
 import { tgOpen, tgPlainHome, tgDecorate, tgHandle } from "./telegram.js";
 
@@ -30,7 +30,8 @@ async function animaxGet(path) {
 
 /** One API anime → the card Kino draws. The slug is both the id and the latanime.org ref. */
 function animaxCard(a) {
-  const movie = /pel[íi]cula/i.test(a.format || "");
+  // El sitio junta varias películas de una saga en una sola ficha: esa se abre como serie, con sus películas de capítulos.
+  const movie = /pel[íi]cula/i.test(a.format || "") && !(Number(a.episodeCount) > 1);
   const c = { id: a.slug, ref: a.slug, title: String(a.title || "").slice(0, 120), kind: movie ? "movie" : "series" };
   if (a.poster) c.poster = a.poster;
   if (a.year) c.year = a.year;
@@ -132,6 +133,16 @@ export function serversOf(html, preferred = "") {
 const labelOf = (s) => (s.name + " · " + hostName(s.link)).slice(0, 48);
 function hostName(link) { try { return new URL(link).hostname.replace(/^www\./, ""); } catch (_) { return "servidor"; } }
 
+/** La página de video de [slug]; el `ref` de una película es su ficha, que no tiene: entonces la de su primer video. */
+async function videoPage(slug) {
+  try { return await pageText(SITE + "/ver/" + slug); } catch (e) {
+    if (/-(?:episodio|capitulo)-\d/.test(slug)) throw e;
+    const info = parseAnime(await pageText(SITE + "/anime/" + slug));
+    if (!info || !info.episodes.length) throw e;
+    return pageText(SITE + "/ver/" + info.episodes.reduce((a, b) => (b.number < a.number ? b : a)).ref);
+  }
+}
+
 // Canales en vivo (capacidad "channels"): la pestaña En vivo nativa de Kino.
 export { liveCategories, liveChannels };
 
@@ -142,7 +153,7 @@ export async function resolve(ref) {
   if (!/^[\w-]{1,160}$/.test(slug)) throw kino.error("not_found");
   let preferred = "";
   try { preferred = String(kino.config.get("server") || ""); } catch (_) { /* usual order */ }
-  const base = serversOf(await pageText(SITE + "/ver/" + slug), preferred === "auto" ? "" : preferred);
+  const base = serversOf(await videoPage(slug), preferred === "auto" ? "" : preferred);
   // Reordena por el puntaje del kino-resolver (si está instalado) y descarta waaw/netu/hqq; sin
   // resolver conserva el orden propio (PREFER). Nunca falla la reproducción.
   let servers = base;
@@ -217,6 +228,7 @@ export const metaType = (title) => (/pel[ií]culas?/i.test(String(title || "")) 
 const SECTION_IDS = ["inicio", "envivo", "series", "peliculas", "generos"];
 const sectionData = new Map(); // section -> { rows }
 const DEFAULT_SECTION = "inicio";
+const GUIDE_MS = 600000;
 
 const sectionOf = (state) => (isSection(state && state.section) ? state.section : DEFAULT_SECTION);
 const notePlayed = () => { /* animaxlatino no lleva historial local */ };
@@ -235,7 +247,7 @@ export async function screen(arg) {
   const pending = Array.isArray(state.pending) && state.pending.length > 0 && !data;
   const failed = !!(state.failed && state.failed[section]) && !data;
   const root = {
-    ...(pending ? { every: { ms: 1200, event: "tick" } } : {}),
+    ...(pending ? { every: { ms: 1200, event: "tick" } } : section === "envivo" && data ? { every: { ms: 60000, event: "guideTick" } } : {}),
     ...(section === DEFAULT_SECTION ? {} : { onBack: "nav." + DEFAULT_SECTION }),
   };
   if (section === "envivo") return liveView(ctx, data, { section, root, failed, state });
@@ -248,8 +260,8 @@ async function loadSection(section) {
   if (sectionData.has(section)) return true;
   try {
     if (section === "envivo") {
-      const channels = await liveScreenChannels();
-      if (channels && channels.length) { sectionData.set(section, { channels }); return true; }
+      const [channels, guide] = await Promise.all([liveScreenChannels(), fetchGuide()]);
+      if (channels && channels.length) { sectionData.set(section, { channels, guide, guideAt: Date.now() }); return true; }
       return false;
     }
     const page = await loadTab(section);
@@ -282,6 +294,22 @@ export async function screenEvent(ev) {
     case "pickLive": { // cambiar de canal: el re-render le da al nodo `video` un source nuevo
       const id = String(e.arg || "");
       return { state: { section: "envivo", channel: id } };
+    }
+    case "liveCat": {
+      const v = e.value != null ? e.value : e.arg;
+      const cat = Array.isArray(v) ? v[0] : v;
+      return cat ? { state: { liveCat: String(cat), livePage: 0 } } : null; // tocar el chip elegido lo suelta: sigue la misma
+    }
+    case "livePage":
+      return { state: { livePage: Number(e.arg) || 0 } };
+    case "guideTick": { // redibuja "Ahora"; la programación se baja otra vez cada 10 min
+      const live = sectionData.get("envivo");
+      if (live && Date.now() - live.guideAt > GUIDE_MS) {
+        const guide = await fetchGuide();
+        live.guideAt = Date.now();
+        if (guide.size) live.guide = guide;
+      }
+      return { state: { guideTick: Date.now() } };
     }
     case "open": {
       const section = sectionOf(state);
