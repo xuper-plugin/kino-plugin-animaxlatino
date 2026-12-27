@@ -159,7 +159,7 @@ __export(streamwish_exports, {
 var kino_plugin_default = {
   id: "animaxlatino",
   name: "Animax Latino",
-  version: "1.7.0",
+  version: "1.7.1",
   apiVersion: 31,
   entry: "plugin.js",
   icon: "icon.png",
@@ -330,7 +330,7 @@ var kino_plugin_default = {
   discoverable: true,
   signature: {
     authorKey: "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    value: "ecfd9d9ddd729043cad3ee51d71b9e2d99524c6b42e15a023e6609d3657246391484a82fd6d3ce2541ee1aca049040be84b20afd5736f80f4e5f17453f3c0703"
+    value: "960c856279f0bec2c70f936c8f87cb256ad0ba9f2654fdeda990c1a4212bb71b3741a51713ed586dbf60b20690513312256f5a5726bb0ca25c8871916345310e"
   },
   screen: {
     label: "Animax Latino",
@@ -1763,6 +1763,7 @@ function tgWelcomeView(ctx) {
   return { type: "SingleChildScrollView", key: "tgWelcome", flex: 1, children: [{
     type: "Column",
     key: "tgWelcomeColumn",
+    fill: true,
     padding: { compact: 16, expanded: 24 },
     gap: 16,
     crossAxisAlignment: "center",
@@ -1792,6 +1793,7 @@ function tgHandle(event, k) {
 function tgDecorate(tree, ctx) {
   const t2 = tgOf(ctx);
   if (!t2 || !t2.fab && !t2.welcome || !tree || typeof tree !== "object") return tree;
+  if (!t2.welcome && ctx && ctx.device === "tv") return tree;
   if (t2.welcome) {
     return {
       type: "Scaffold",
