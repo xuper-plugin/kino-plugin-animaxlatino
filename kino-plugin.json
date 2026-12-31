@@ -5,6 +5,7 @@
   "apiVersion": 31,
   "entry": "plugin.js",
   "icon": "icon.png",
+  "screenshots": ["previews/1.jpg", "previews/2.jpg", "previews/3.jpg"],
   "description": "Anime en español latino desde Animax Latino: series, películas y últimos episodios. Catálogo propio con géneros, buscador y pantalla dedicada.",
   "author": "xuper-plugin",
   "color": "#0078c0",
